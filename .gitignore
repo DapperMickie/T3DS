@@ -1,0 +1,11 @@
+libts3ds-*/
+*.elf
+*.3dsx
+*.smdh
+*.cia
+*.state*
+*.key
+*.cfg
+__pycache__/
+*.zip
+*.tar.gz
