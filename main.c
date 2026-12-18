@@ -137,7 +137,14 @@ static void append(const char *s){
         s+=n;if(*s=='\n'||*s==' ')s++;
     }
 }
+#include "live.h"
 static void latest(void){
+    disconnectLive();
+    if(*thread && view==CHAT && liveKeys[current][0]){
+        status[0]=0;
+        if(!startLive()){disconnectLive();strcpy(status,"Live connection failed. Y retries");}
+        return;
+    }
     if(!thread[0])return;
     json_t *res=rpc("t3_thread_read",json_pack("{s:s,s:s,s:i,s:i,s:i}","threadId",thread,"view","messages","limit",40,"runLimit",1,"maxCharsPerItem",4096));
     nextRead=osGetTime()+6000;
@@ -312,7 +319,19 @@ int main(void) {
     bool net=buf && R_SUCCEEDED(socInit(buf,1<<20));
     if (!net) notice("Network initialization failed.");
     bool ready=net && setup();
-    if(ready)openMenu(PROJECTS);
+    bool ssl=R_SUCCEEDED(sslcInit(0));
+    if(ready){
+        FILE *live=fopen(DIR3 "live.cfg","r");
+        if(live){
+            for(int i=0;i<count && fgets(liveKeys[i],sizeof liveKeys[i],live);i++)
+                liveKeys[i][strcspn(liveKeys[i],"\r\n")]=0;
+            fclose(live);
+        }
+        gfxSetDoubleBuffering(GFX_TOP,true);
+        gfxSetDoubleBuffering(GFX_BOTTOM,true);
+        openMenu(PROJECTS);
+    }
+    bool dirty=true;
     hidSetRepeatParameters(20,5);
     while(aptMainLoop()){
         hidScanInput();
@@ -320,6 +339,8 @@ int main(void) {
         if(k&KEY_START)break;
         if(!ready){gspWaitForVBlank();continue;}
         ts3ds_poll(node);
+        if(k)dirty=true;
+        if(pumpLive())dirty=true;
         if(k&KEY_TOUCH){
             touchPosition t;hidTouchRead(&t);
             int x=t.px,y=t.py;k=0;
@@ -362,9 +383,18 @@ int main(void) {
             }else if(sel+step>=rows&&more){depth++;load(view,offsets[depth]);}
             else if(sel+step<0&&depth){depth--;load(view,offsets[depth]);sel=rows?rows-1:0;}
             else if(rows){sel+=step;if(sel<0)sel=0;if(sel>=rows)sel=rows-1;}
-        }else if(view==CHAT && osGetTime()>nextRead && scroll+24>=lines && !*status)latest();
-        draw();gfxFlushBuffers();gfxSwapBuffers();gspWaitForVBlank();
+        }else if(view==CHAT && !liveKeys[current][0] && osGetTime()>nextRead && scroll+24>=lines && !*status){latest();dirty=true;}
+        if(dirty){
+            top.frameBuffer=(u16*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
+            bottom.frameBuffer=(u16*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
+            draw();
+            gfxFlushBuffers();
+            gfxSwapBuffers();
+            dirty=false;
+        }
+        gspWaitForVBlank();
     }
+    disconnectLive();if(ssl)sslcExit();
     json_decref(catalog);
     if(node)ts3ds_close(node);
     if(net)socExit();
