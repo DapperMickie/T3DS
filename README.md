@@ -1,6 +1,16 @@
 # T3DS
 
-Native 3DS remote client for T3 Code. The handheld joins your tailnet using [libts3ds](https://github.com/cadl/libts3ds) and speaks directly to the running T3 server over WebSocket RPC for the conversation and HTTP MCP for actions. All coding runs on the selected machine. No Python service is needed.
+T3DS is a native Nintendo 3DS homebrew client for T3 Code. Follow the conversation on the top screen and use the touchscreen to browse projects, start threads, and type or dictate a message.
+
+| Browse projects and threads | Follow a conversation |
+| :---: | :---: |
+| ![Top screen with navigation hints and lower touchscreen with an expanded project and new-thread button](docs/screenshots/sidebar.png) | ![Top screen showing a conversation and lower touchscreen showing the selected thread, Stop, Mic and Send controls](docs/screenshots/thread.png) |
+
+These previews use the client’s drawing code, sample data, and a substitute font. Each pair shows the 400 × 240 top screen and 320 × 240 touchscreen at their native resolutions. Text may look different on hardware.
+
+## How it connects
+
+The handheld joins your tailnet using [libts3ds](https://github.com/cadl/libts3ds). It connects directly to T3 Code using WebSocket RPC for the conversation and HTTP MCP for actions. Coding runs on the selected machine. No Python bridge is needed.
 
 ## Setup
 
