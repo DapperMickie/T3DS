@@ -18,9 +18,15 @@ static int count,current;
 static char auth[512],session[192],status[96];
 static PrintConsole top,bottom;
 static ts3ds *node;
+static void label(PrintConsole *,int,int,const char *,int,u16);
 static void notice(const char *s){
-    snprintf(status,sizeof status,"%.90s",s);
-    consoleSelect(&bottom);consoleClear();printf("\x1b[3;2H%.37s",status);
+    bottom.frameBuffer=(u16*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
+    memset(bottom.frameBuffer,0,320*240*sizeof(u16));
+    label(&bottom,12,100,"T3DS",4,0xd4bf);
+    label(&bottom,12,122,s,37,0xef7e);
+    gfxFlushBuffers();
+    gfxSwapBuffers();
+    gspWaitForVBlank();
 }
 static bool transfer(ts3ds_conn *conn, void *data, size_t size, bool writing) {
     char *p = data;
@@ -301,10 +307,10 @@ static bool setup(void) {
     cfg.hostname="t3ds";
     cfg.state_path=DIR3 "node.state";
     cfg.auth_key=*auth ? auth : NULL;
-    notice("Joining tailnet...");
+    notice("Connecting...");
     node=ts3ds_new(&cfg);
     if (!node || ts3ds_up(node)!=TS3DS_OK) {
-        notice(node ? ts3ds_last_error(node) : "Check Tailscale registration.");
+        notice("Offline. Check network and sign-in.");
         return false;
     }
     memset(auth,0,sizeof auth);
@@ -312,9 +318,10 @@ static bool setup(void) {
 }
 
 int main(void) {
-    gfxInitDefault();
-    consoleInit(GFX_TOP,&top);
-    consoleInit(GFX_BOTTOM,&bottom);
+    // Only borrow the font. consoleInit would route library stdout/stderr
+    // into the visible framebuffer, including WireGuard packet traces.
+    gfxInit(GSP_RGB565_OES,GSP_RGB565_OES,false);
+    top.font=bottom.font=consoleGetDefault()->font;
     void *buf=memalign(4096,1<<20);
     bool net=buf && R_SUCCEEDED(socInit(buf,1<<20));
     if (!net) notice("Network initialization failed.");
