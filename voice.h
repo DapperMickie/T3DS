@@ -29,6 +29,21 @@ static bool voiceWrite(mbedtls_ssl_context *tls,const void *data,size_t n,u64 un
     }
     return true;
 }
+// Called only after disconnectLive(), with no outstanding TCP handles.
+// Reuse the registered identity. Never consume a second registration key.
+static bool reconnectVoice(ts3ds_path_policy policy){
+    ts3ds_config cfg;
+    ts3ds_config_init(&cfg);
+    cfg.max_peers=32;
+    cfg.hostname="t3ds";
+    cfg.state_path=DIR3 "node.state";
+    cfg.path_policy=policy;
+    ts3ds *fresh=ts3ds_new(&cfg);
+    if(!fresh)return false;
+    ts3ds_close(node);
+    node=fresh;
+    return ts3ds_up(node)==TS3DS_OK;
+}
 static bool transcribe(u8 *samples,u32 bytes){
     char ip[16],host[128],model[96],lang[12],key[512]={0};
     unsigned port;struct in_addr addr;
@@ -43,13 +58,16 @@ static bool transcribe(u8 *samples,u32 bytes){
     mbedtls_ssl_context tls;mbedtls_ssl_init(&tls);
     mbedtls_ssl_config cfg;mbedtls_ssl_config_init(&cfg);
     mbedtls_x509_crt ca;mbedtls_x509_crt_init(&ca);
+    bool relay=false;
     for(int attempt=0;attempt<2;attempt++){
         int dial=ts3ds_dial_tcp(node,ip,port,&c);
         if(dial==TS3DS_OK)break;
         const char *why=ts3ds_last_error(node);
         if(!why)why="";
         const char *reason=
-            strstr(why,"network map")?"peer missing":
+            strstr(why,"is not present in the")?"not in peer list":
+            strstr(why,"not ready")?"relay not ready":
+            strstr(why,"reset")?"TCP reset":
             strstr(why,"failed to add")?"peer limit":
             dial==TS3DS_ERR_MEMORY?"low memory":
             dial==TS3DS_ERR_STATE?"offline":
@@ -58,9 +76,12 @@ static bool transcribe(u8 *samples,u32 bytes){
             dial==TS3DS_ERR_TIMEOUT?"timeout":"TCP failed";
         snprintf(status,sizeof status,"Voice: %s (%d)",reason,dial);
         if(attempt || dial==TS3DS_ERR_MEMORY)goto done;
-        notice("Retrying voice connection...");
-        u64 retry=osGetTime()+1500;
-        while(osGetTime()<retry){ts3ds_poll(node);svcSleepThread(5000000);}
+        notice("Reconnecting via relay...");
+        relay=true;
+        if(!reconnectVoice(TS3DS_PATH_DERP)){
+            strcpy(status,"Voice: relay login failed");
+            goto done;
+        }
     }
     strcpy(status,"Voice TLS failed. Check clock");
     if(mbedtls_x509_crt_parse(&ca,(const unsigned char*)roots,sizeof roots) ||
@@ -100,7 +121,13 @@ static bool transcribe(u8 *samples,u32 bytes){
 done:
     mbedtls_ssl_free(&tls);mbedtls_ssl_config_free(&cfg);mbedtls_x509_crt_free(&ca);
     if(c)ts3ds_conn_close(c);
-    memset(key,0,sizeof key);return ok;
+    memset(key,0,sizeof key);
+    if(relay){
+        notice("Restoring chat...");
+        if(!reconnectVoice(TS3DS_PATH_AUTO))
+            strcpy(status,"Restart T3DS to reconnect");
+    }
+    return ok;
 }
 static bool dictate(void){
     const u32 capacity=1024*1024;
