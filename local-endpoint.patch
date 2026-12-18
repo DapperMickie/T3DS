@@ -1,0 +1,42 @@
+diff --git a/components/microlink/src/ml_coord.c b/components/microlink/src/ml_coord.c
+index 34090c6..ad89e8a 100644
+--- a/components/microlink/src/ml_coord.c
++++ b/components/microlink/src/ml_coord.c
+@@ -1236,2 +1236,29 @@ static void queue_peer_relay_grants_from_rules(microlink_t *ml,
+ 
++/* T3DS: the local endpoint can follow dozens of container networks.
++ * Promote it before the bounded endpoint copy, including on map patches. */
++static void prefer_local_endpoint(cJSON *addresses) {
++    esp_netif_ip_info_t info;
++    esp_netif_t *netif = esp_netif_get_handle_from_ifkey("WIFI_STA_DEF");
++    if (!netif || !cJSON_IsArray(addresses) ||
++        esp_netif_get_ip_info(netif, &info) != ESP_OK) return;
++    uint32_t mask = ntohl(info.netmask.addr);
++    uint32_t local = ntohl(info.ip.addr);
++    if (!mask || !local) return;
++    cJSON *first = NULL, *entry;
++    cJSON_ArrayForEach(entry, addresses) {
++        unsigned a,b,c,d,port;
++        if (!cJSON_IsString(entry)) continue;
++        if (!first) first = entry;
++        if (sscanf(entry->valuestring, "%u.%u.%u.%u:%u", &a,&b,&c,&d,&port) != 5 ||
++            a>255 || b>255 || c>255 || d>255 || !port || port>65535) continue;
++        uint32_t ip = (a<<24)|(b<<16)|(c<<8)|d;
++        if ((ip & mask) == (local & mask)) {
++            char *tmp = first->valuestring;
++            first->valuestring = entry->valuestring;
++            entry->valuestring = tmp;
++            return;
++        }
++    }
++}
++
+ static void queue_peer_relay_grants(microlink_t *ml, cJSON *root) {
+@@ -1348,2 +1375,3 @@ static void parse_peers_from_map_response(microlink_t *ml, cJSON *root) {
+             cJSON *ep;
++            prefer_local_endpoint(endpoints);
+             cJSON_ArrayForEach(ep, endpoints) {
+@@ -1451,2 +1479,3 @@ check_removed:;
+                         cJSON *ep;
++                        prefer_local_endpoint(endpoints);
+                         cJSON_ArrayForEach(ep, endpoints) {

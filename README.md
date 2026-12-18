@@ -52,12 +52,14 @@ Tools displays the live MCP catalog. Select a tool to inspect its schema, then p
 This is a native subset of the mobile experience. Live mode requires orchestration protocol 2 and supports snapshots up to 4 MiB. There is no terminal emulator, rich diff viewer, attachment picker or dedicated approval UI. Advanced tools require JSON and depend on host permissions. The client handles fixed-length JSON responses under 1 MiB, displays up to 64 live messages or 40 polled items with 4096 characters each, and uses an ASCII font. Networking blocks input during requests. Check delivery before retrying. Host RPC reads tested, hardware and write operations unverified.
 ## Build from source
 
-Use devkitPro devkitARM, libctru, 3DS wslay, 3DS Jansson, 3DS mbedTLS 2.28.8 and the 3DS tools on PATH. Fetch the pinned [libts3ds archive](https://github.com/cadl/libts3ds/releases/tag/libts3ds-v0.1.0) into the repository root.
+Use devkitPro devkitARM, libctru, 3DS wslay, 3DS Jansson, 3DS mbedTLS 2.28.8 and the 3DS tools on PATH. Build the pinned libts3ds source with the included patch. It prioritizes same-subnet addresses before the eight-endpoint limit so a server with many virtual interfaces remains reachable.
 
 ```sh
-curl -fLO https://github.com/cadl/libts3ds/releases/download/libts3ds-v0.1.0/libts3ds-0.1.0-3ds.tar.gz
-echo 'e76781447c3406c6a85025124534a1ec523cc5707af2d5ca4136baa4eb0e8621  libts3ds-0.1.0-3ds.tar.gz' | sha256sum -c -
-tar xzf libts3ds-0.1.0-3ds.tar.gz
+git clone https://github.com/cadl/libts3ds.git libts3ds-src
+git -C libts3ds-src checkout 017d45b9efba36ec494b4e048e9c319fdf1a373f
+git -C libts3ds-src submodule update --init --recursive
+git -C libts3ds-src apply --ignore-space-change ../local-endpoint.patch
+make -C libts3ds-src -f Makefile.3ds
 make all
 make cia  # optional, requires makerom 0.19
 
