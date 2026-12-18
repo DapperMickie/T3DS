@@ -4,7 +4,7 @@
 static wslay_event_context_ptr ws;
 static ts3ds_conn *socket3;
 static char liveKeys[8][1025];
-static json_t *messages;
+static json_t *messages,*usageExit;
 static bool changed,broken;
 static u64 pingAt;
 static void disconnectLive(void){
@@ -45,6 +45,9 @@ static void onFrame(wslay_event_context_ptr ctx,const struct wslay_event_on_msg_
     if(msg->opcode==WSLAY_CONNECTION_CLOSE){broken=true;return;}
     if(msg->opcode!=WSLAY_TEXT_FRAME)return;
     json_t *root=json_loadb((const char*)msg->msg,msg->msg_length,0,NULL);
+    if(!strcmp(str(root,"requestId"),"2")&&!strcmp(str(root,"_tag"),"Exit")){
+        json_decref(usageExit);usageExit=json_incref(GET(root,"exit"));json_decref(root);return;
+    }
     if(!root || !strcmp(str(root,"_tag"),"Exit"))broken=true;
     size_t i,j;json_t *part,*item;
     json_array_foreach(GET(root,"values"),i,part){
@@ -62,7 +65,7 @@ static void onFrame(wslay_event_context_ptr ctx,const struct wslay_event_on_msg_
     if(!strcmp(str(root,"_tag"),"Chunk"))enqueue("{\"_tag\":\"Ack\",\"requestId\":\"1\"}");
     json_decref(root);
 }
-static bool startLive(void){
+static bool openSocket(bool subscribe){
     Host *h=&hosts[current];
     unsigned char key[28],random[16],digest[20],expected[32];size_t n;
     if(maskFrame(NULL,random,sizeof random,NULL) || mbedtls_base64_encode(key,sizeof key,&n,random,sizeof random))return false;
@@ -87,7 +90,8 @@ static bool startLive(void){
     wslay_event_config_set_max_recv_msg_length(ws,4*1024*1024);
     messages=json_object();broken=false;pingAt=osGetTime()+15000;
     snprintf(buf,sizeof buf,"{\"_tag\":\"Request\",\"id\":\"1\",\"tag\":\"orchestration.subscribeThread\",\"payload\":{\"threadId\":\"%s\",\"acceptBoundedSnapshot\":true},\"headers\":[]}",thread);
-    enqueue(buf);return true;
+    if(subscribe)enqueue(buf);
+    return true;
 }
 static bool pumpLive(void){
     if(!ws)return false;

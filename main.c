@@ -282,7 +282,7 @@ static void latest(void){
     disconnectLive();
     if(*thread && view==CHAT && liveKeys[current][0]){
         status[0]=0;
-        if(!startLive()){disconnectLive();strcpy(status,"Live connection failed. Y retries");}
+        if(!openSocket(true)){disconnectLive();strcpy(status,"Live connection failed. Y retries");}
         return;
     }
     if(!thread[0])return;
@@ -311,19 +311,21 @@ typedef struct { char id[96],title[96]; bool open,loaded,more; int cursor,n; Thr
 static Proj projs[MAXP];
 static int nproj,projCursor;
 static bool projMore,expandedFirst;
-enum {R_PROJECT,R_THREAD,R_MORE,R_EMPTY,R_PROJMORE,R_TOOL};
+enum {R_PROJECT,R_THREAD,R_MORE,R_EMPTY,R_PROJMORE,R_TOOL,R_GROUP,R_INBOX,R_PAGE,R_PERIOD,R_STAT};
 typedef struct { u8 kind,p,t; } Row;
 static Row rowv[MAXP*(MAXT+2)+2];
 static int nrows,listY,pressRow=-1,toolCount,toolSel,sideSel,sideY;
 static bool focusVisible;
 static u64 stopArmed;
-#define LIST_TOP 40
+#define LIST_TOP (view==TOOLS?40:70)
 static int listBottom(void){return view==CHAT?194:240;}
 static bool working(const char *s){
     return !strcmp(s,"running")||!strcmp(s,"starting")||!strcmp(s,"queued")||!strcmp(s,"preparing");
 }
+#include "tabs.h"
 static int rowH(int i){
     switch(rowv[i].kind){
+        case R_INBOX:return 37;
         case R_PROJECT:case R_PROJMORE:return 34;
         case R_MORE:case R_EMPTY:return 26;
         default:return 30;
@@ -356,6 +358,17 @@ static bool selectRow(int kind,int p,int t){
 static void build(void){
     nrows=0;
     if(view==TOOLS){for(int i=0;i<toolCount;i++)rowv[nrows++]=(Row){R_TOOL,0,i};}
+    else if(tab==STATUS_TAB){
+        if(cursor)rowv[nrows++]=(Row){R_PAGE,0,0};
+        for(int g=0;g<4;g++){
+            rowv[nrows++]=(Row){R_GROUP,0,g};
+            if(!folded[g])for(int j=0;j<total;j++)if(inbox[j].group==g)rowv[nrows++]=(Row){R_INBOX,0,j};
+        }
+        if(nextPage>=0)rowv[nrows++]=(Row){R_PAGE,0,1};
+    }else if(tab==USAGE_TAB){
+        rowv[nrows++]=(Row){R_PERIOD,0,0};
+        for(int j=0;j<statCount;j++)rowv[nrows++]=(Row){R_STAT,0,j};
+    }
     else{
         for(int p=0;p<nproj;p++){
             rowv[nrows++]=(Row){R_PROJECT,p,0};
@@ -526,13 +539,23 @@ static void toolAction(int t){
         setFirst(0);
     }
 }
+static void chooseTab(int next){
+    tabSel[tab]=sel;tabY[tab]=listY;
+    tab=next;sel=tabSel[tab];listY=tabY[tab];status[0]=0;
+    if(tab==STATUS_TAB)fetchInbox(cursor);
+    if(tab==USAGE_TAB)fetchUsage();
+    build();
+}
 static void refresh(void){
+    if(view!=TOOLS && tab!=PROJECT_TAB){chooseTab(tab);return;}
     if(view==TOOLS){loadTools();build();return;}
     loadProjects(false);
     if(*thread)latest();
 }
 static void switchHost(void){
     if(count<2)return;
+    tab=cursor=total=statCount=0;nextPage=-1;
+    memset(tabSel,0,sizeof tabSel);memset(tabY,0,sizeof tabY);
     current=(current+1)%count;
     session[0]=thread[0]=project[0]=title[0]=state[0]=projectTitle[0]=0;
     detail=false;lines=scroll=0;view=PROJECTS;
@@ -553,6 +576,16 @@ static void activateRow(int i){
     Row r=rowv[i];
     sel=i;
     switch(r.kind){
+        case R_GROUP:folded[r.t]=!folded[r.t];build();break;
+        case R_INBOX:{
+            Inbox *a=&inbox[r.t];
+            COPY(thread,a->th.id);COPY(title,a->th.title);COPY(state,a->th.status);
+            COPY(project,a->pid);COPY(projectTitle,projectName(a->pid));
+            view=CHAT;detail=false;lines=scroll=0;stopArmed=0;latest();ensureVisible();break;
+        }
+        case R_PAGE:fetchInbox(r.t?nextPage:cursor>=100?cursor-100:0);sel=listY=0;build();break;
+        case R_PERIOD:period=(period+1)%4;chooseTab(tab);break;
+        case R_STAT:break;
         case R_PROJECT:toggleProject(r.p);break;
         case R_THREAD:openThread(r.p,r.t);break;
         case R_MORE:fetchThreads(&projs[r.p],true);build();break;
@@ -568,11 +601,12 @@ static void collapseOrParent(void){
     else if(r.kind!=R_PROJMORE)selectRow(R_PROJECT,r.p,0);
 }
 static void back(void){
-    if(view!=TOOLS){collapseOrParent();return;}
+    if(view!=TOOLS){if(tab)chooseTab(0);else collapseOrParent();return;}
     if(detail){detail=false;lines=scroll=0;}
     else leaveTools();
 }
 static void compose(void){
+    if(tab && view!=TOOLS){if(*thread)sendMessage();else chooseTab(0);return;}
     if(view==TOOLS||!nrows){if(view!=TOOLS)sendMessage();return;}
     Row r=rowv[sel];
     if(*thread&&view==CHAT&&r.kind!=R_PROJECT)sendMessage();
@@ -772,6 +806,28 @@ static void drawRow(int i,int y,int h){
     bool focus=(focusVisible&&i==sel)||i==pressRow;
     u16 fill=i==pressRow?RAISED:PANEL;
     switch(r.kind){
+    case R_GROUP:{
+        int n=0;for(int j=0;j<total;j++)n+=inbox[j].group==r.t;
+        char line[48];snprintf(line,sizeof line,"%s   %d",sections[r.t],n);
+        if(focus)box(&bottom,6,y+1,308,h-2,9,fill);
+        text(&bottom,14,MID(y,h,BODY),line,BODY,INK,255);
+        chevron(&bottom,296,y+h/2,folded[r.t]?0:1,MUTED);break;
+    }
+    case R_INBOX:{
+        Inbox *a=&inbox[r.t];bool open=!strcmp(thread,a->th.id);
+        if(open||focus)box(&bottom,6,y+1,308,h-2,9,open?RAISED:fill);
+        u16 dot=statusColor(a->th.status,a->th.waiting);
+        if(dot)box(&bottom,14,y+14,6,6,3,dot);
+        text(&bottom,28,y+2,*a->th.title?a->th.title:"Untitled thread",BODY,INK,278);
+        text(&bottom,28,y+19,projectName(a->pid),SMALL,MUTED,278);break;
+    }
+    case R_PAGE:text(&bottom,18,MID(y,h,BODY),r.t?"Older threads":"Newer threads",BODY,ACCENT,280);break;
+    case R_PERIOD:
+        for(int j=0;j<4;j++){
+            if(j==period)box(&bottom,9+j*76,y+2,72,26,10,RAISED);
+            text(&bottom,20+j*76,MID(y,h,SMALL),((const char*[]){"Today","7 days","30 days","90 days"})[j],SMALL,j==period?INK:MUTED,64);
+        }break;
+    case R_STAT:text(&bottom,14,MID(y,h,BODY),stats[r.t],r.t?SMALL:BODY,r.t?SOFT:GREEN,292);break;
     case R_PROJECT:{
         if(focus)box(&bottom,6,y+2,308,h-4,10,fill);
         static const u16 tones[6]={RGB(129,140,248),RGB(52,211,153),RGB(251,146,60),RGB(244,114,182),RGB(56,189,248),RGB(250,204,21)};
@@ -848,6 +904,11 @@ static void drawBottom(void){
     refreshIcon(&bottom,297,19,SOFT);
     box(&bottom,0,37,320,1,0,LINE);
 
+    if(view!=TOOLS)for(int j=0;j<3;j++){
+        const char *name=((const char*[]){"Projects","Threads","Usage"})[j];
+        if(tab==j)box(&bottom,7+j*103,40,100,26,10,RAISED);
+        text(&bottom,57+j*103-textW(name,BODY)/2,MID(40,26,BODY),name,BODY,tab==j?INK:MUTED,98);
+    }
     int bottomY=listBottom();
     clipTop=LIST_TOP-2;clipBottom=bottomY;
     int y=LIST_TOP-listY;
@@ -907,11 +968,13 @@ static void tap(int x,int y){
         else if(x<210)switchHost();
         return;
     }
+    if(view!=TOOLS && y<70){chooseTab(x<110?0:x<213?1:2);return;}
     if(y<listBottom()){
         int i=rowAt(y);
         if(i<0)return;
         sel=i;
-        if(rowv[i].kind==R_PROJECT&&x>=254&&x<286)newThread(rowv[i].p);
+        if(rowv[i].kind==R_PERIOD){period=x<85?0:x<161?1:x<237?2:3;chooseTab(tab);}
+        else if(rowv[i].kind==R_PROJECT&&x>=254&&x<286)newThread(rowv[i].p);
         else activateRow(i);
         return;
     }

@@ -23,7 +23,7 @@ The handheld joins your tailnet using [libts3ds](https://github.com/cadl/libts3d
 $ip = (tailscale ip -4).Trim()
 $key = t3 auth session issue --base-dir "$HOME\.t3" --subject mcp-client --scope orchestration:read --scope orchestration:operate --ttl 30d --label T3DS --token-only
 if ($LASTEXITCODE -eq 0 -and $key) { "Desktop $ip 3773 $key" | Set-Content direct.cfg -Encoding ascii }
-$live = t3 auth session issue --base-dir "$HOME\.t3" --scope orchestration:read --ttl 30d --label T3DS-live --token-only
+$live = t3 auth session issue --base-dir "$HOME\.t3" --scope orchestration:read --scope diagnostics:read --ttl 30d --label T3DS-live --token-only
 if ($LASTEXITCODE -eq 0 -and $live) { $live | Set-Content live.cfg -Encoding ascii }
 Remove-Variable key,live
 ```
@@ -32,6 +32,12 @@ Remove-Variable key,live
 4. For first registration put a one-use, non-ephemeral [Tailscale key](https://login.tailscale.com/admin/settings/keys) in auth.key in that folder. After joining and saving node.state, remove auth.key. Protect the SD card. Upgrading from 0.1 keeps node.state and replaces hosts.cfg with direct.cfg.
 
 ## Controls
+
+Switch the lower screen between **Projects**, **Threads**, and **Usage**. Your conversation stays on the upper screen.
+
+- **Projects** shows expandable project folders.
+- **Threads** groups each page of 100 recent threads across projects into Active, Working, Snoozed, and Settled. Tap a group to expand or collapse it. Use Older threads to page back.
+- **Usage** shows host-reported token counts, estimated costs, and model totals for today or the last 7, 30, or 90 days in UTC. Tap Y to refresh. Existing installations need a new live.cfg token with both orchestration:read and diagnostics:read. Keep direct.cfg and node.state.
 
 Drag the lower sidebar to browse. Tap a project to expand or collapse it, + to start a thread, or a thread to open it above. Tap the host name to switch machines. The D-pad navigates the sidebar. Circle Pad scrolls the conversation and L/R pages through it. X composes, Y refreshes or reconnects, SELECT toggles Tools and START exits. Tap Stop twice to interrupt.
 

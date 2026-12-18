@@ -5,7 +5,7 @@ CTRU = $(DEVKITPRO)/libctru
 ARCH = -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 all: T3DS.3dsx
 
-T3DS.elf: main.c live.h voice.h roots.inc Makefile
+T3DS.elf: main.c tabs.h live.h voice.h roots.inc Makefile
 	$(CC) $(ARCH) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -I$(PORT)/include -I$(TS)/include -I$(CTRU)/include -specs=3dsx.specs -Wl,--gc-sections $< -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -lwslay -ljansson -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -lctru -lm -o $@
 
 T3DS.smdh: assets/t3.png Makefile
