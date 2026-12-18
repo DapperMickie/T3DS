@@ -68,3 +68,5 @@ make cia  # optional, requires makerom 0.19
 ## License
 
 GNU AGPL v3. The CIA configuration was adapted from 3DSPokeTrader. See LICENSE and notices for licensing details. Built with devkitPro libctru, libts3ds, lwIP and Mbed TLS. Independent project, unaffiliated with Nintendo, T3 Code or Tailscale.
+
+The launcher icon uses T3 Code’s production artwork, copyright 2026 T3 Tools Inc. See the [MIT license](notices/t3-code.txt).
