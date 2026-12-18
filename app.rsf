@@ -103,6 +103,7 @@ AccessControlInfo:
     - hid:USER
     - soc:U
     - ssl:C
+    - mic:u
 
 SystemControlInfo:
   SaveDataSize: 0KB

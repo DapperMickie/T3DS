@@ -21,7 +21,19 @@ Remove-Variable key,live
 
 ## Controls
 
-Tap a project and thread on the lower screen. The upper screen shows messages. Scroll with the D-pad. Live mode subscribes to orchestration.subscribeThread and hides commentary. Y reconnects a dropped stream. Without live.cfg the older MCP feed polls every six seconds and can include progress messages. Tap the composer or press X to send. Tap + New in the thread list to start a conversation. Stop run requires typing STOP. B goes back, Y reloads, L/R switches devices and START exits.
+Drag the lower sidebar to browse. Tap a project to expand or collapse it, + to start a thread, or a thread to open it above. Tap the host name to switch machines. The D-pad navigates the sidebar. Circle Pad scrolls the conversation and L/R pages through it. X composes, Y refreshes or reconnects, SELECT toggles Tools and START exits. Tap Stop twice to interrupt.
+
+Live mode subscribes to orchestration.subscribeThread and hides commentary. Without live.cfg the older MCP feed polls every six seconds and can include progress messages.
+
+## Optional dictation
+
+Put a private voice.cfg in /3ds/T3DS/ with one space-separated line containing the tailnet IPv4, TLS hostname, port, model, language and bearer token. For example, replace the placeholders in the following line with your own settings.
+
+```
+100.64.0.10 server.example.ts.net 8448 Systran/faster-whisper-small nl YOUR_PRIVATE_TOKEN
+```
+
+Tap Mic in an open thread. Speak for up to 30 seconds. A or a second tap finishes recording and uploads audio to the configured HTTPS /v1/audio/transcriptions endpoint. B cancels before upload. Edit the transcription and confirm to send to T3. The server needs a certificate trusted by ISRG Root X1 or X2. Keep the 3DS clock accurate. The profile stores a plaintext credential. Never publish it. Audio is held in RAM on the 3DS. Server retention depends on your configuration.
 
 Tools displays the live MCP catalog. Select a tool to inspect its schema, then press A to enter JSON arguments. Confirm executes the request with the current credential. Review the arguments carefully, especially for destructive actions. Tool results replace the conversation until you back out.
 
