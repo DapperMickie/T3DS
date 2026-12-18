@@ -1,51 +1,34 @@
 # T3DS
 
-A native Nintendo 3DS homebrew client for existing T3 Code threads. Join a tailnet directly from the handheld, switch between up to eight hosts and read the last eight messages in a thread. Optionally type prompts with the 3DS software keyboard.
+Native 3DS remote client for T3 Code. The handheld joins your tailnet using [libts3ds](https://github.com/cadl/libts3ds) and speaks directly to the running T3 server over HTTP MCP. All coding runs on the selected machine. No Python service is needed.
 
-**Experimental preview.** Both binaries cross-compile. The host bridge has been tested with a running T3 Code instance. Registration, keyboard input, delivery and display on real hardware still need testing. T3DS uses the unofficial [libts3ds](https://github.com/cadl/libts3ds) library. No nearby gateway is required. T3 and the coding agents run on the computers you connect to.
+## Setup
 
-## Start a host
-
-Install Python 3.10+, Tailscale and a T3 CLI with JSON support for thread list, show and send. Start T3 Code and open a project with an existing thread. Check that running `t3 thread list --json` in the project works. From the extracted release folder run
-
-```sh
-python bridge.py "/path/to/project" --name Desktop
-```
-
-If the CLI points to another installation, add `--base-dir "/path/to/t3-home"`. On Windows PowerShell a typical example is
+1. Configure T3 Code to accept connections on its Tailscale IPv4. Check the actual server port. Limit access to trusted devices with your firewall and tailnet policy. This client expects HTTP inside the encrypted tailnet and a T3 server with MCP session support.
+2. On each host, run the following PowerShell in a private folder with the T3 CLI available. Adjust the home directory and port as needed. The generated profile grants access across projects on that environment. Keep it private and use a trusted SD card transfer.
 
 ```powershell
-python bridge.py "D:\Projects\Example" --base-dir "$HOME\.t3" --name Desktop
+$ip = (tailscale ip -4).Trim()
+$key = t3 auth session issue --base-dir "$HOME\.t3" --subject mcp-client --scope orchestration:read --scope orchestration:operate --ttl 30d --label T3DS --token-only
+if ($LASTEXITCODE -eq 0 -and $key) { "Desktop $ip 3773 $key" | Set-Content direct.cfg -Encoding ascii }
+Remove-Variable key
 ```
 
-Leave this running. It binds to the host's Tailscale IPv4 on TCP 7333. Allow the 3DS to reach that port in tailnet policy and the host firewall. Keep the port private. Run another bridge with a distinct name and port for another project on the same host. Use a unique name per project, since reusing a name reuses its access key.
-
-The default is read-only. Add `--send` to allow anyone with the profile and network access to issue prompts and answer pending questions in this project. Agents retain their existing permissions. Use a restricted project and review permissions before enabling writes. Never share profiles. Stop the bridge and remove its named profile before restarting to rotate its key.
-
-## Set up the SD card
-
-1. Create `/3ds/T3DS/`. Copy T3DS.3dsx there for Homebrew Launcher, or install T3DS.cia on a homebrew-enabled system. The CIA uses title ID `000400000F3D5100`. Keep the configuration folder for either build.
-2. Copy the private profile printed by the bridge to `/3ds/T3DS/hosts.cfg`. Append one line per additional host, up to eight. Use plain text without a BOM. Each line contains a short name, tailnet IPv4, port and generated access key separated by spaces.
-3. Create a single-use, non-ephemeral [Tailscale auth key](https://login.tailscale.com/admin/settings/keys) with limited access. Put only that key in `/3ds/T3DS/auth.key`. Set the console clock correctly and connect to Wi-Fi.
-4. Launch T3DS. Approve the device in your tailnet if required. After joining, verify that `node.state` was saved and remove `auth.key`. Protect the SD card. The state and profile files contain private credentials. Revoke a lost device in Tailscale and rotate its bridge keys.
+3. Copy T3DS.3dsx and direct.cfg into /3ds/T3DS/ on the SD card. Alternatively install the CIA and use the same folder for configuration. Combine up to eight profiles, one line per device, with short names without spaces. Renew after 30 days. Revoke lost credentials using T3 session management.
+4. For first registration put a one-use, non-ephemeral [Tailscale key](https://login.tailscale.com/admin/settings/keys) in auth.key in that folder. After joining and saving node.state, remove auth.key. Protect the SD card. Upgrading from 0.1 keeps node.state and replaces hosts.cfg with direct.cfg.
 
 ## Controls
 
-| Button | Action |
-| --- | --- |
-| L / R | Previous or next host |
-| Up / Down | Select or scroll |
-| Left / Right | Page through the list or messages |
-| A / B | Open thread or return to list |
-| Y | Reload from host |
-| X | Compose and send in open thread |
-| START | Exit |
+Tap a project and thread on the lower screen. The upper screen shows messages. Scroll with the D-pad. At the end, messages refresh every six seconds. Tap the composer or press X to send. Tap + New in the thread list to start a conversation. Stop run requires typing STOP. B goes back, Y reloads, L/R switches devices and START exits.
 
-The list shows up to 32 recent threads. The transcript is ASCII, limited to the last 12,000 characters. Refresh manually. Network operations block input and can take over a minute. If delivery is uncertain, check the thread before resending. This version has no terminal, diff viewer, approval controls or new-thread creation. It supports Tailscale SaaS IPv4 only.
+Tools displays the live MCP catalog. Select a tool to inspect its schema, then press A to enter JSON arguments. Confirm executes the request with the current credential. Review the arguments carefully, especially for destructive actions. Tool results replace the conversation until you back out.
 
+## Preview limitations
+
+This is a native subset of the mobile experience. There is no WebSocket event stream, terminal emulator, rich diff viewer, attachment picker or dedicated approval UI. Advanced tools require JSON and depend on host permissions. The client handles fixed-length JSON responses under 1 MiB, displays up to 40 recent items with 4096 characters each, and uses an ASCII font. Networking blocks input during requests. Check delivery before retrying. Host RPC reads tested, hardware and write operations unverified.
 ## Build from source
 
-Use devkitPro devkitARM, libctru, 3DS mbedTLS 2.28.8 and the 3DS tools on PATH. Fetch the pinned [libts3ds archive](https://github.com/cadl/libts3ds/releases/tag/libts3ds-v0.1.0) into the repository root.
+Use devkitPro devkitARM, libctru, 3DS Jansson, 3DS mbedTLS 2.28.8 and the 3DS tools on PATH. Fetch the pinned [libts3ds archive](https://github.com/cadl/libts3ds/releases/tag/libts3ds-v0.1.0) into the repository root.
 
 ```sh
 curl -fLO https://github.com/cadl/libts3ds/releases/download/libts3ds-v0.1.0/libts3ds-0.1.0-3ds.tar.gz
@@ -53,7 +36,7 @@ echo 'e76781447c3406c6a85025124534a1ec523cc5707af2d5ca4136baa4eb0e8621  libts3ds
 tar xzf libts3ds-0.1.0-3ds.tar.gz
 make all
 make cia  # optional, requires makerom 0.19
-python -m unittest
+
 ```
 
 ## License

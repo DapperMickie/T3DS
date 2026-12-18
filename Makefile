@@ -6,7 +6,7 @@ ARCH = -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 all: T3DS.3dsx
 
 T3DS.elf: main.c
-	$(CC) $(ARCH) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -I$(TS)/include -I$(CTRU)/include -specs=3dsx.specs -Wl,--gc-sections $< -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -lctru -lm -o $@
+	$(CC) $(ARCH) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -I$(PORT)/include -I$(TS)/include -I$(CTRU)/include -specs=3dsx.specs -Wl,--gc-sections $< -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -ljansson -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -lctru -lm -o $@
 
 T3DS.smdh:
 	smdhtool --create "T3DS" "T3 Code over Tailscale" "DapperMickie" $(CTRU)/default_icon.png $@
