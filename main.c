@@ -917,7 +917,16 @@ static void tap(int x,int y){
     }
     if(view==CHAT){
         if(working(state)&&x<47)stopRun();
-        else if(x>=226 && x<276){if(dictate())sendDraft(transcript);}
+        else if(x>=226 && x<276){bool resume=ws!=NULL;
+            if(resume)disconnectLive();
+            status[0]=0;
+            if(dictate())sendDraft(transcript);
+            if(resume && !ws){
+                char saved[sizeof status];
+                memcpy(saved,status,sizeof saved);
+                latest();
+                if(*saved)memcpy(status,saved,sizeof status);
+            }}
         else sendMessage();
     }
 }
@@ -980,6 +989,7 @@ static bool setup(void) {
     if (f) { if (fgets(auth,sizeof auth,f)) auth[strcspn(auth,"\r\n")]=0; fclose(f); }
     ts3ds_config cfg;
     ts3ds_config_init(&cfg);
+    cfg.max_peers=32;
     cfg.hostname="t3ds";
     cfg.state_path=DIR3 "node.state";
     cfg.auth_key=*auth ? auth : NULL;

@@ -43,8 +43,25 @@ static bool transcribe(u8 *samples,u32 bytes){
     mbedtls_ssl_context tls;mbedtls_ssl_init(&tls);
     mbedtls_ssl_config cfg;mbedtls_ssl_config_init(&cfg);
     mbedtls_x509_crt ca;mbedtls_x509_crt_init(&ca);
-    strcpy(status,"Voice server unavailable");
-    if(ts3ds_dial_tcp(node,ip,port,&c)!=TS3DS_OK)goto done;
+    for(int attempt=0;attempt<2;attempt++){
+        int dial=ts3ds_dial_tcp(node,ip,port,&c);
+        if(dial==TS3DS_OK)break;
+        const char *why=ts3ds_last_error(node);
+        if(!why)why="";
+        const char *reason=
+            strstr(why,"network map")?"peer missing":
+            strstr(why,"failed to add")?"peer limit":
+            dial==TS3DS_ERR_MEMORY?"low memory":
+            dial==TS3DS_ERR_STATE?"offline":
+            strstr(why,"refused")?"port refused":
+            strstr(why,"DERP")?"relay failed":
+            dial==TS3DS_ERR_TIMEOUT?"timeout":"TCP failed";
+        snprintf(status,sizeof status,"Voice: %s (%d)",reason,dial);
+        if(attempt || dial==TS3DS_ERR_MEMORY)goto done;
+        notice("Retrying voice connection...");
+        u64 retry=osGetTime()+1500;
+        while(osGetTime()<retry){ts3ds_poll(node);svcSleepThread(5000000);}
+    }
     strcpy(status,"Voice TLS failed. Check clock");
     if(mbedtls_x509_crt_parse(&ca,(const unsigned char*)roots,sizeof roots) ||
        mbedtls_ssl_config_defaults(&cfg,MBEDTLS_SSL_IS_CLIENT,MBEDTLS_SSL_TRANSPORT_STREAM,MBEDTLS_SSL_PRESET_DEFAULT))goto done;
