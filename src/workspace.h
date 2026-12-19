@@ -58,7 +58,7 @@ static void showHistory(json_t *data){
         json_t *it=GET(v,"item");const char *type=str(it,"type");
         bool user=!strcmp(type,"user_message");
         if(user&&!strcmp(str(it,"createdBy"),"system"))continue;
-        if(!user&&(strcmp(type,"assistant_message")||(!showProgress&&!strcmp(str(it,"phase"),"commentary"))))continue;
+        if(!user&&(strcmp(type,"assistant_message")||(showProgress!=PROGRESS_ALL&&!strcmp(str(it,"phase"),"commentary"))))continue;
         if(any)gap();
         note(user?"You":"T3 Code",EMPHASIS);note(str(it,"text"),PLAIN);any=true;
     }
@@ -129,6 +129,7 @@ static void workspaceRows(Page *p){
             action(W_QUEUE,"Queued messages");
             action(W_AREA,"Files, Git & terminal");
             action(W_SEND,"Reply options");
+            action(W_BROWSE,"Browser previews");
             action(W_ORGANIZE,"Organize thread");
             if(IS(a,"open")){
                 if(json_is_string(historyCursor))action(W_HISTORY,"Earlier messages");

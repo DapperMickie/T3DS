@@ -1,9 +1,9 @@
 /* Synthetic workspace for scripted controls and the interactive shell. */
 static int simulatedWrites;
 static json_t *lastWrite;
-static const char *requestTitles[]={"Show weekly usage on mobile","Handle missing fonts on startup","New project picker",
+static const char *requestTitles[]={"🚀 Show weekly usage on mobile","Handle missing fonts on startup",":sparkles: New project picker",
     "Retry a dropped connection","Move shortcuts into settings","Preserve the active thread"};
-static const char *issueTitles[]={"Restore position after refresh","Show remaining limits per account","Support Dutch dictation",
+static const char *issueTitles[]={"🐛 Restore position after refresh","Show remaining limits per account","🇳🇱 Support Dutch dictation",
     "Add offline project search","Improve contrast in the sidebar","Fix duplicate notifications"};
 static json_t *sampleCard(int i,bool issue){
     int project=i%3;
@@ -27,13 +27,22 @@ static json_t *sampleCard(int i,bool issue){
             "additions",76-i,"deletions",18+i,"isDraft",i==2,"mergeability","mergeable","headSha","ca1ba256fc8c");
     assert(extras&&v);json_object_update(v,extras);json_decref(extras);return v;
 }
+static json_t *sampleReactions(void){
+    return json_pack("[{s:s,s:i,s:b},{s:s,s:i,s:b},{s:s,s:i,s:b}]",
+        "content","thumbs-up","count",4,"viewerHasReacted",1,
+        "content","heart","count",2,"viewerHasReacted",0,
+        "content","rocket","count",1,"viewerHasReacted",0);
+}
 static json_t *sampleDiscussion(void){
-    return json_pack("{s:[{s:s,s:s,s:{s:s},s:s,s:s},{s:s,s:{s:s},s:s,s:s}],s:[{s:s,s:s,s:i,s:[{s:{s:s},s:s}]}],s:[]}",
+    json_t *v=json_pack("{s:[{s:s,s:s,s:{s:s},s:s,s:s},{s:s,s:{s:s},s:s,s:s}],s:[{s:s,s:s,s:i,s:[{s:{s:s},s:s}]}],s:[]}",
         "comments","id","a","kind","issue-comment","author","login","nina","createdAt","2026-09-10T08:15:00Z",
-        "body","Can we keep the selection when a new message arrives?",
-        "id","b","author","login","maya","createdAt","2026-09-10T08:32:00Z","body","Yes, including when changing tabs.",
+        "body","👩🏽‍💻 Can we keep the selection when a new message arrives?",
+        "id","b","author","login","maya","createdAt","2026-09-10T08:32:00Z","body",":sparkles: Yes, including when changing tabs.",
         "reviewThreads","id","review-1","path","src/chart.c","line",12,"comments","author","login","alex",
         "body","How does this work when there are no buckets?","commits");
+    json_object_set_new(v,"reactions",sampleReactions());
+    json_object_set_new(json_array_get(GET(v,"comments"),0),"reactions",sampleReactions());
+    return v;
 }
 static json_t *sampleChecks(void){
     return json_pack("{s:[{s:s,s:s,s:s,s:b},{s:s,s:s,s:s}]}","checks","name","Build for ARM","status","success",

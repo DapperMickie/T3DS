@@ -3,7 +3,7 @@
 #ifndef T3DS_WEB
 #define T3DS_TEST_HTTP
 #endif
-#include "../main.c"
+#include "../src/main.c"
 CFNT_s *g_sharedFont; static CFNT_s font; static TGLP_s tg; static charWidthInfo_s cw[95];
 static u8 sheet[16+95*3+256*512/2];
 Result fontEnsureMapped(void){
@@ -102,6 +102,7 @@ static void start(void){
     strcpy(liveKeys[0],"offline");strcpy(liveKeys[1],"offline");
     simData();loadProjects(false);readPreferences();chooseTab(firstTab);tick();
 }
+#include "stream-fixture.h"
 #ifdef T3DS_WEB
 #include "web.h"
 #else
@@ -120,6 +121,10 @@ int main(int argc,char **argv){
             else if(!strcmp(line,"release")){stylus(0,0,false);tick();}
             else if(!strncmp(line,"type ",5))COPY(typed,line+5);
             else if(!strcmp(line,"offline"))simOffline=!simOffline;
+            else if(!strcmp(line,"stream"))demoStart();
+            else if(!strcmp(line,"activity"))demoActivity();
+            else if(!strcmp(line,"sidebar"))demoSidebar();
+            else if(!strcmp(line,"chunk")){demoAdvance();demoSidebarStep();}
             else if(!strcmp(line,"wait")){now+=3500;tick();}
             else press(button(line));
             frame(stdout);

@@ -18,6 +18,8 @@ for tag, name in (("{{WASM}}", "t3ds.wasm"), ("{{FONT}}", "font.bin")):
 notices = ["T3DS. Source and license in the accompanying repository.",
            "https://github.com/DapperMickie/T3DS", "AGPL-3.0",
            (root.parent / "notices/jansson.txt").read_text(encoding="utf-8"),
+           *((root.parent / "notices" / name).read_text(encoding="utf-8") for name in
+             ["ui-assets.md", "tabler.txt", "emoji-data.txt", "Apache-2.0.txt"]),
            Path(sys.argv[1]).read_text(encoding="utf-8")]
 page = page.replace("{{NOTICES}}", "\n".join(notices).replace("--", "- -"))
 (out / "T3DS.html").write_bytes(page.encode("utf-8"))

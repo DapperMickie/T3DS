@@ -109,7 +109,7 @@ static void testExchange(void){
     int status=0;
     json_t *v=mobileHttp(&pairing.host,pairing.bearer,NULL,&status);
     assert(status==200&&json_is_array(GET(v,"projects")));
-    assert(strstr(fakeConnection.request,"GET /api/orchestration/shell?compactShell=1 "));
+    assert(strstr(fakeConnection.request,"GET /api/orchestration/shell?compactShell=1&omitIdleSubagents=1 "));
     assert(strstr(fakeConnection.request,"Authorization: Bearer dummy\r\n"));
     json_decref(v);
     scriptHttp(200,"{\"projects\":[],\"threads\":[]}",true);fakeConnection.size--;

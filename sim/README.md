@@ -1,12 +1,18 @@
 # Run the T3DS simulator
 
-[Open the playable version](https://dappermickie.github.io/T3DS/#thread) or open [the single HTML file](../docs/index.html) locally in a modern browser. It contains the client, the sample data and a test font. It makes no requests to a T3 server. The examples menu resets the simulator and presses a sequence of buttons from [scenes.json](scenes.json).
+[Open the playable version](https://dappermickie.github.io/T3DS/#live) or open [the single HTML file](../docs/index.html) locally in a modern browser. It contains the client, the sample data and a test font. It makes no requests to a T3 server. The examples menu resets the simulator and presses a sequence of buttons from [scenes.json](scenes.json).
 
-Both the WebAssembly viewer and the desktop shell compile [the same client](../main.c) in `T3DS_SIM` mode. Drawing, hit testing, navigation, page transitions and confirmation flows use the app code. The simulated server, SD card, QR scan, voice transcript and preview images are fixtures. Some actions reset on refresh. No real command, credential, upload or account is involved.
+Both the WebAssembly viewer and the desktop shell compile [the same client](../src/main.c) in `T3DS_SIM` mode. Drawing, hit testing, navigation, page transitions and confirmation flows use the app code. The simulated server, SD card, QR scan, voice transcript and preview images are fixtures. Some actions reset on refresh. No real command, credential, upload or account is involved.
 
 ## Controls
 
 Click the handheld buttons, tap and drag the lower screen, or use the keyboard.
+
+Try [PC starts a run](https://dappermickie.github.io/T3DS/#live). Watch the selected thread move to Working, show one running command and stream a reply. The simulator feeds incremental events into the shell and conversation subscriptions. **Replay** starts the sequence again.
+
+Try [Streaming reply](https://dappermickie.github.io/T3DS/#stream). Press W while the answer arrives and tap the down arrow beside Reply to catch up.
+
+In [Control a browser](https://dappermickie.github.io/T3DS/#browser), tap the second checklist row on the lower screen. The upper screen updates as you check off items. Drag upward to the notes field and press X to type. The sample page is part of the simulator. Entering a URL never contacts a website.
 
 | Keyboard | Action |
 | --- | --- |
@@ -36,9 +42,14 @@ For a reproducible walkthrough, pass one argument per button press or touch. An 
 python3 sim/shell.py @sidebar down a @thread r r @cost right @tokens right @limits
 python3 sim/shell.py 'tap 190 18' a down down a a @diff
 python3 sim/shell.py select a x a @pairing
+python3 sim/shell.py down a stream chunk chunk chunk @stream
+python3 sim/shell.py r down down a sidebar chunk chunk chunk chunk chunk chunk chunk chunk @live
+python3 sim/shell.py l a down down down down a @reactions
 ```
 
 The test suite includes large and malformed responses, synthetic pair links, a fragmented OAuth exchange, gzip handling, queued messages, runtime requests, action streams, workspace changes, device previews and 2,000 mixed button and stylus inputs.
+
+Run `make -C sim test-wire` from the root to exercise the native WebSocket and image decoders with a local in-memory transport. Install development headers and libraries for wslay, mbedTLS 2.x, libjpeg and libpng in addition to the desktop dependencies. The checks cover fragmented handshakes, frame acknowledgements, JPEG and PNG decoding, browser input and a change of controller.
 
 ## Browser build
 
@@ -48,6 +59,8 @@ From `sim/`, use Zig with the wasm32-wasi target, the source of Jansson 2.14 and
 ZIG=/path/to/zig sh build-web.sh /path/to/jansson-2.14/src
 python3 pack.py /path/to/inter/copyright
 cp out/T3DS.html ../docs/index.html
+cd ..
+node sim/check-demo.mjs
 ```
 
-The published build uses Inter Regular. The viewer needs WebAssembly and `DecompressionStream`. To add an example, give it a stable ID, display name and button sequence in `scenes.json`. For example, `down a right down3 a` opens the first conversation and its workspace. Use `tap224,220` for a lower-screen tap at native coordinates. A URL fragment such as `#limits` starts the corresponding example.
+The Node check loads the packed WebAssembly, walks every example and verifies both displays, streaming and browser input. The published build uses Inter Regular. The viewer needs WebAssembly and `DecompressionStream`. To add an example, give it a stable ID, display name and button sequence in `scenes.json`. For example, `down a right down3 a` opens the first conversation and its workspace. Use `tap224,220` for a lower-screen tap at native coordinates. A URL fragment such as `#limits` starts the corresponding example.

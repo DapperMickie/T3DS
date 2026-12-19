@@ -4,6 +4,7 @@
 static int lastX,lastY;
 static char key[64],lastKey[64];
 EXPORT(pageName) const char *pageName(void){
+    if(preview.active)return preview.device?"Device screen":"Browser preview";
     if(onPage())return currentPage()->name;
     if(view==OVERLAY)return panel==MACHINES?"Environments":panel==HOME?"Settings":"Overlay";
     if(usageOpen())return metricName[metric];
@@ -17,10 +18,15 @@ EXPORT(initialText) char *initialText(void){return initial;}
 EXPORT(promptTitle) char *promptTitle(void){return asking?hint:NULL;}
 EXPORT(pixels) u16 *pixels(int screen){return fbs[screen==1];}
 EXPORT(boot) void boot(void){interactive=true;start();draw();}
+EXPORT(streaming) int streaming(void){return demoStreaming()||(demoClock>=0&&sidebar.synced);}
+EXPORT(nextChunk) void nextChunk(void){demoAdvance();demoSidebarStep();draw();}
 EXPORT(dispatch) void dispatch(int x,int y,int elapsed){
     if(elapsed>0)now+=elapsed;
     asking=false;
-    if(!strcmp(key,"hold")){
+    if(!strcmp(key,"stream"))demoStart();
+    else if(!strcmp(key,"sidebar"))demoSidebar();
+    else if(!strcmp(key,"activity"))demoActivity();
+    else if(!strcmp(key,"hold")){
         lastX=x;lastY=y;
         stylus(x,y,true);
     }else if(!strcmp(key,"release")){

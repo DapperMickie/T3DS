@@ -17,7 +17,7 @@ static const char *actionDescription(int code,json_t *a){
     case W_DIFF:return "Inspect changes line by line, choose files for a commit, then push or pull.";
     case W_BRANCH:return "Compare branches, switch checkouts or create a separate worktree.";
     case W_TERMINAL:return "See live output from this thread's shells. Review a command before sending it.";
-    case W_BROWSE:return "Open a URL on the host or view a live page from a server browser tab.";
+    case W_BROWSE:return "Watch a tab or control it with the touchscreen. New tabs fit the 3DS display.";
     case W_DEVICES:return "Discover devices, connect one to the thread or watch its screen.";
     case W_PROJECT_SETTINGS:return "Rename, pin or archive this project and change automatic pulls.";
     case W_NEW_PR:return "Review the checkout, commits and any push before opening a pull request.";

@@ -78,7 +78,7 @@ static void findThreads(bool edit){
     build();
 }
 static void openInbox(Inbox *a){
-    if(!strcmp(thread,a->th.id)&&(ws||!liveKeys[current][0])){ensureVisible();return;}
+    if(!strcmp(thread,a->th.id)&&((ws&&*feed.request)||!liveKeys[current][0])){jumpToLatest();ensureVisible();return;}
     COPY(thread,a->th.id);COPY(title,*a->th.title?a->th.title:"Untitled thread");COPY(state,a->th.status);
     COPY(project,a->pid);COPY(projectTitle,projectName(a->pid));
     view=CHAT;detail=false;chat.length=chat.first=0;received=false;stopArmed=0;
@@ -106,7 +106,6 @@ static void openMatch(int i){
 static void refresh(void){
     status[0]=0;
     if(view==OVERLAY&&panel==MACHINES)return;
-    forgetMobileShell();
     if(view==OVERLAY){
         if(onPage())reloadPage();
         else if(panel==FIND)findThreads(false);
@@ -116,9 +115,10 @@ static void refresh(void){
     }
     if(trackerOpen()){fetchTickets(false);return;}
     if(usageOpen()){requestUsage(true);return;}
+    forgetMobileShell();
     if(tab==STATUS_TAB){fetchInbox(cursor);build();}
     else loadProjects(false);
-    if(*thread&&!ws)latest();
+    if(*thread&&(!ws||!*feed.request))latest();
     ensureVisible();
 }
 static void loadHost(int next){
@@ -176,7 +176,14 @@ static void activateRow(int i){
             leaveOverlay();chooseTab(PROJECT_TAB);
             if(!projs[r.p].open)toggleProject(r.p);
             selectRow(R_PROJECT,r.p,0);focusVisible=true;break;
-        case R_PAGE:fetchInbox(r.t?nextPage:cursor>=100?cursor-100:0);sel=listY=0;build();break;
+        case R_PAGE:
+            if(r.t>=2){
+                int group=r.t-2;
+                groupLimit[group]=minInt(groupCount[group],groupLimit[group]+10);
+                if(!liveInbox(NULL))fetchInbox(0);
+                build();ensureVisible();
+            }else{fetchInbox(r.t?nextPage:cursor>=100?cursor-100:0);sel=listY=0;build();}
+            break;
         case R_FILTER:
             if(!same)pickFilter(i);
             else if(metric!=LIMITS)inspectBar(usage.n-1);
@@ -209,7 +216,7 @@ static void collapseOrParent(void){
     Row r=rowv[sel];
     if(tab==STATUS_TAB){
         if(r.kind==R_GROUP){folded[r.t]=true;build();ensureVisible();}
-        if(r.kind==R_INBOX){while(sel&&rowv[sel].kind!=R_GROUP)sel--;ensureVisible();}
+        if(r.kind==R_INBOX||(r.kind==R_PAGE&&r.t>=2)){while(sel&&rowv[sel].kind!=R_GROUP)sel--;ensureVisible();}
     }else if(r.kind==R_PROJECT){if(projs[r.p].open)toggleProject(r.p);}
     else if(r.kind!=R_PROJMORE)selectRow(R_PROJECT,r.p,0);
 }
@@ -229,7 +236,8 @@ static void back(void){
     else if(tab==STATUS_TAB)chooseTab(PROJECT_TAB);
     else if(*thread){
         /* Closing a view never interrupts the run on the host. */
-        disconnectLive();thread[0]=state[0]=title[0]=project[0]=projectTitle[0]=0;
+        if(sidebarRetained())detachConversation();else disconnectLive();
+        thread[0]=state[0]=title[0]=project[0]=projectTitle[0]=0;
         chat.first=chat.length=0;received=false;stopArmed=0;view=PROJECTS;
         build();ensureVisible();
     }else collapseOrParent();

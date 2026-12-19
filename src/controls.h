@@ -74,6 +74,7 @@ static void tap(int x,int y){
             json_t *a=json_pack("{s:s,s:s}","threadId",thread,"title",title);
             threadPageOpen(APPROVALS,a);json_decref(a);
         }else if(x>=206)replyOptions();
+        else if(x>=165&&chat.first<lastLine(&chat))jumpToLatest();
         else compose();
     }else{
         if(x<102)activateRow(sel);else if(x<206)compose();else contextMenu();
@@ -102,6 +103,10 @@ static void moveFocus(int delta){
     }
 }
 static bool input(u32 k){
+    if(preview.active&&!preview.device){
+        touching=false;pressRow=-1;
+        return browserInput(k);
+    }
     bool redraw=false;
     if(stopArmed&&osGetTime()>stopArmed){stopArmed=0;redraw=true;}
     if(k&KEY_TOUCH){
@@ -181,7 +186,10 @@ static bool input(u32 k){
         Log *log=detail?&inspector:&chat;
         if(detail||(view==CHAT&&!trackerOpen())){
             if(!detail&&!log->first&&delta<0&&json_is_string(historyCursor))threadHistory();
-            else setFirst(log,log->first+delta);
+            else{
+                setFirst(log,log->first+delta);
+                if(log==&chat&&chat.first==lastLine(&chat))feed.unread=false;
+            }
         }
         else moveFocus(delta);
     }
@@ -194,6 +202,12 @@ static bool update(void){
     bool redraw=pumpLive();
     if(usageOpen()||trackerOpen()||view==OVERLAY)redraw=false; /* live chat is off-screen */
     if(serviceRemote()||previewDirty)redraw=true;
+    if(serviceSidebar(touching||(hidKeysHeld()&KEY_TOUCH)))redraw=true;
+    static bool stale;
+    if(stale!=sidebarStale()){
+        stale=sidebarStale();
+        if(tab<=STATUS_TAB&&view!=OVERLAY)redraw=true;
+    }
     if(terminalChanged){
         terminalChanged=false;
         if(onPage()&&currentPage()->kind==REMOTE_TERM){

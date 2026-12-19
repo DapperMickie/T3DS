@@ -1,7 +1,19 @@
 /* The metadata subscription is environment-wide. Only expose sessions belonging
    to the thread that opened the sheet. Keep UI context out of wire payloads. */
 enum { M_REFRESH=700,M_NEW,M_SESSION,M_WRITE,M_BREAK,M_CLOSE,M_DEVICE,M_SCAN,
-       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT };
+       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT,M_CONTROL,M_COPY };
+static bool browserURL(const char *url){
+    size_t n=!strncasecmp(url,"https://",8)?8:!strncasecmp(url,"http://",7)?7:0;
+    if(!n||!url[n]||strpbrk(url," \r\n\t")||strlen(url)>2048)return false;
+    size_t end=strcspn(url+n,"/?#");
+    return end&&!memchr(url+n,'@',end);
+}
+static void openBrowserURL(const char *id,const char *url){
+    if(!browserURL(url)){strcpy(status,"Enter an HTTP or HTTPS address");return;}
+    json_t *q=json_pack("{s:s,s:s,s:s,s:o,s:b}","threadId",id,"url",url,"runtime","server",
+                        "viewport",browserSize(400,240),"reveal",0);
+    confirmWrite("preview.open",q,"Open on 3DS",id,url,false);
+}
 static const char *machineThread(void){
     Page *c=parentKind(CONTEXT);
     return c?str(c->args,"threadId"):"";
@@ -54,11 +66,12 @@ static void machinePageRows(Page *p){
         return;
     case PREVIEWS:
         rowName(p,"Browser previews","");
-        if(d)action(M_URL,"Open URL on host");
+        if(d)action(M_URL,"Open URL on 3DS");
         EACH(GET(d,"sessions"),i,v){
             if(strcmp(tid,str(v,"threadId"))||!*str(v,"tabId"))continue;
             json_t *n=GET(v,"navStatus");
-            option(M_TAB,i,*str(n,"title")?str(n,"title"):str(v,"tabId"),str(n,"_tag"),str(n,"url"));
+            const char *kind=!strcmp(str(v,"runtime"),"server")?"Live":"Desktop";
+            option(M_TAB,i,*str(n,"title")?str(n,"title"):"New tab",kind,str(n,"url"));
         }
         break;
     case REMOTE_VIEW:
@@ -68,7 +81,9 @@ static void machinePageRows(Page *p){
         return;
     case REMOTE_BROWSER:
         rowName(p,"Browser tab","");
-        if(!strcmp(str(a,"runtime"),"server"))action(M_VIEW,"Watch live preview");
+        if(!strcmp(str(a,"runtime"),"server")){
+            action(M_VIEW,"Watch live preview");action(M_CONTROL,"Control on 3DS");
+        }else if(browserURL(str(GET(a,"navStatus"),"url")))action(M_COPY,"Open a copy on 3DS");
         action(M_RELOAD,"Hard reload");action(M_TAB_CLOSE,"Close tab");return;
     }
     action(M_REFRESH,"Refresh");
@@ -136,8 +151,15 @@ static void machinePageText(Page *p){
     }
     if(p->kind==REMOTE_BROWSER){
         v=GET(a,"navStatus");note(str(v,"title"),EMPHASIS);note(str(v,"url"),PLAIN);
-        pair("Status",str(v,"_tag"));pair("Runtime",str(a,"runtime"));pair("Tab",str(a,"tabId"));
-        pair("Updated",str(a,"updatedAt"));return;
+        pair("Status",str(v,"_tag"));gap();
+        if(!strcmp(str(a,"runtime"),"server")){
+            note("Watch without taking control, or use the touchscreen to interact.",PLAIN);
+            note("B leaves the viewer and keeps the tab open.",FADED);
+        }else{
+            note("This tab is on the desktop.",EMPHASIS);
+            note("A copy opens the URL in the host's server browser. Sign-ins and unsaved input stay on the desktop.",PLAIN);
+        }
+        return;
     }
     Page *context=parentKind(CONTEXT);
     if(context)note(str(context->args,"title"),EMPHASIS);
@@ -145,6 +167,10 @@ static void machinePageText(Page *p){
         pair("Host",str(d,"hostStatus"));note("Discovery can start host tools.",FADED);
         if(d&&!json_array_size(GET(d,"devices")))note("No devices listed",PLAIN);
     }else if(d&&optionCount==2)note(p->kind==TERMINAL?"No terminals in this thread":"No tabs in this thread",FADED);
+    if(p->kind==PREVIEWS&&d){
+        gap();note("Live tabs run on your connected computer.",PLAIN);
+        note("New tabs open at 400 x 240. Tap the lower screen to click and drag to scroll.",FADED);
+    }
     if(sel>=0&&sel<optionCount){
         Option *o=&options[sel];gap();note(o->label,PLAIN);note(o->sub,FADED);
         if(o->code==M_SESSION)pair("Session",str(json_array_get(GET(d,"terminals"),o->arg),"terminalId"));
@@ -156,15 +182,16 @@ static void machinePagePick(Page *p,int code,int arg,int delta){
     const char *tid=machineThread();
     char target[768];
     switch(code){
-    case M_VIEW:{
+    case M_CONTROL:case M_VIEW:{
         int before=depth;showPage(REMOTE_VIEW,json_incref(a));
         if(depth<=before)break;
+        currentPage()->mode=code==M_CONTROL;
         /* The new page retains the same immutable session descriptor. */
     }
     /* fall through */
     case -1:
-        if(*str(a,"tabId"))previewStart(tid,str(a,"tabId"),NULL);
-        else previewStart(str(a,"hostId"),str(a,"id"),str(a,"platform"));
+        if(*str(a,"tabId"))previewStart(tid,str(a,"tabId"),NULL,currentPage()->mode!=0);
+        else previewStart(str(a,"hostId"),str(a,"id"),str(a,"platform"),false);
         break;
     case M_EXIT:previousPage();break;
     case M_REFRESH:reloadPage();break;
@@ -217,11 +244,10 @@ static void machinePagePick(Page *p,int code,int arg,int delta){
         confirmWrite(open?"device.open":"device.close",q,open?"Connect device":"Disconnect device",target,
                      open?"Boot if needed and connect to this thread. Host charges may apply.":"Leave the device running.",false);break;
     }
+    case M_COPY:openBrowserURL(tid,str(GET(a,"navStatus"),"url"));break;
     case M_URL:
         if(!keyboard("HTTP or HTTPS URL","https://"))return;
-        if(strncasecmp(entry,"https://",8)&&strncasecmp(entry,"http://",7)){strcpy(status,"Use http:// or https://");return;}
-        q=json_pack("{s:s,s:s}","threadId",tid,"url",entry);
-        confirmWrite("preview.open",q,"Open browser tab",tid,entry,false);break;
+        openBrowserURL(tid,entry);break;
     case M_RELOAD:case M_TAB_CLOSE:
         snprintf(target,sizeof target,"%s / %s",tid,str(a,"tabId"));
         q=json_pack("{s:s,s:s}","threadId",tid,"tabId",str(a,"tabId"));
@@ -237,6 +263,17 @@ static void machinePageSaved(const Remote *r){
         if(p->kind==TERMINAL&&json_is_object(r->value)&&*str(r->value,"terminalId"))
             json_array_append(GET(p->data,"terminals"),r->value);
         machineObserve(str(r->args,"threadId"),str(r->args,"terminalId"));return;
+    }
+    if(!strcmp(r->tag,"preview.open")){
+        if(p->kind==REMOTE_BROWSER){previousPage();p=currentPage();}
+        if(p&&p->kind==PREVIEWS&&!strcmp(str(r->value,"runtime"),"server")&&
+           !strcmp(str(r->value,"threadId"),machineThread())&&*str(r->value,"tabId")){
+            json_t *sessions=GET(p->data,"sessions");
+            if(json_is_array(sessions))json_array_append(sessions,r->value);
+            int before=depth;showPage(REMOTE_BROWSER,json_incref(r->value));
+            if(depth>before)machinePagePick(currentPage(),M_CONTROL,0,0);
+            return;
+        }
     }
     if(p->kind==REMOTE_DEVICE||p->kind==REMOTE_BROWSER||!strcmp(r->tag,"terminal.close"))previousPage();
     reloadPage();

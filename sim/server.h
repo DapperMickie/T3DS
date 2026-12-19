@@ -5,6 +5,7 @@
 static time_t stamp(const char *s);
 static void *ws;
 static json_t *pending, *sampleThreads, *sampleProjects;
+static int simAcks;
 static char transcript[2049]="Kun je dit voor mij testen?";
 static bool dictate(void){return true;}
 static int simSent,simStops,simCreated,simRan,simSummaries;
@@ -35,11 +36,13 @@ static json_t *simThread(const char *id){
     json_array_foreach(sampleThreads,i,it)if(!strcmp(str(it,"threadId"),id))return it;
     return NULL;
 }
+static void simReplyEvent(const char *id,const char *body,int index);
 static void simAppend(const char *id,const char *body){
     json_t *it=simThread(id);
     if(!it)return;
     if(!GET(it,"replies"))json_object_set_new(it,"replies",json_array());
     json_array_append_new(GET(it,"replies"),json_string(body));
+    simReplyEvent(id,body,(int)json_array_size(GET(it,"replies"))-1);
 }
 #include "project-fixtures.h"
 #include "thread-fixtures.h"
@@ -90,6 +93,7 @@ static json_t *rpc(const char *tool,json_t *args){
         }else if(!strcmp(tool,"t3_thread_interrupt")){
             simStops++;json_t *it=simThread(str(args,"threadId"));
             if(it)json_object_set_new(it,"status",json_string("interrupted"));
+            simReplyEvent(str(args,"threadId"),NULL,0);
         }
         else simRan++;
         r=json_pack("{s:b}","ok",1);
@@ -123,6 +127,12 @@ static json_t *simProjection(void){
     }
     json_array_append_new(v,json_pack("{s:s,s:s,s:s,s:s}","type","assistant_message","id","quiet",
                                         "phase","commentary","text","Hidden progress"));
+    if(json_is_true(GET(it,"sampleTool")))
+        json_array_append_new(v,json_pack("{s:s,s:s,s:s,s:s}","id","demo-tool","type","command_execution",
+                                          "status","running","input","Get-Content bindings.ts"));
+    if(*str(it,"sampleAnswer"))
+        json_array_append_new(v,json_pack("{s:s,s:s,s:s,s:b}","type","assistant_message","id","pc-answer",
+                                          "text",str(it,"sampleAnswer"),"streaming",json_is_true(GET(it,"sampleWriting"))));
     json_t *out=json_pack("{s:{s:{s:s,s:n},s:o}}","projection","thread","status",*str(it,"status")?str(it,"status"):"running","worktreePath","turnItems",v);
     if(!strcmp(thread,"t2")){
         json_t *args=json_pack("{s:s}","threadId",thread);
@@ -139,12 +149,17 @@ static bool openSocket(bool subscribe){
     if(simOffline)return false;
     broken=false;messages=json_object();pingAt=osGetTime()+15000;
     pending=json_array();ws=pending;
-    if(subscribe)json_array_append_new(pending,json_pack("{s:s,s:s}","id","1","tag","orchestration.subscribeThread"));
+    if(subscribe)subscribeThread(true);
     return true;
 }
 static void enqueue(const char *text){
     json_t *req=json_loads(text,0,NULL);assert(req);
     if(!strcmp(str(req,"_tag"),"Request"))json_array_append(pending,req);
+    if(!strcmp(str(req,"_tag"),"Ack"))simAcks++;
+    if(!strcmp(str(req,"_tag"),"Ping")&&!simSlow&&!simOffline){
+        json_t *pong=json_pack("{s:s}","_tag","Pong");
+        receiveMessage(pong);json_decref(pong);
+    }
     json_decref(req);
 }
 static json_t *simUsage(json_t *args){
@@ -200,6 +215,9 @@ static bool serviceSocket(void){
     json_t *req=json_incref(json_array_get(pending,0));json_array_remove(pending,0);
     const char *id=str(req,"id"),*tag=str(req,"tag");json_t *r;
     if(simBad)r=json_pack("{s:s,s:s,s:{s:s}}","_tag","Exit","requestId",id,"exit","_tag","Failure");
+    else if(!strcmp(tag,"orchestration.subscribeShell"))
+        r=json_pack("{s:s,s:s,s:[{s:s,s:O}]}","_tag","Chunk","requestId",id,"values",
+                    "kind","synchronized","throughSequence",GET(GET(req,"payload"),"afterSequence"));
     else if(!strcmp(tag,"terminal.observe")||!strcmp(tag,"subscribeTerminalMetadata")||
             !strcmp(tag,"workflows.subscribe")||!strcmp(tag,"scheduledTasks.subscribe"))
         r=json_pack("{s:s,s:s,s:[o]}","_tag","Chunk","requestId",id,"values",simResponse(tag,GET(req,"payload")));

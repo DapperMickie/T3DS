@@ -2,13 +2,21 @@
 
 A native Nintendo 3DS client for T3 Code. Read a thread on the top screen, use the lower screen to switch projects, and send work to a computer on your tailnet. The 3DS connects directly over Tailscale. Your computer runs the code.
 
-**[Play the demo](https://dappermickie.github.io/T3DS/#thread)** · [Download v0.4.0](https://github.com/DapperMickie/T3DS/releases/tag/v0.4.0) · [Pair a computer](#pair-a-computer) · [Controls](#controls)
+**[Play the demo](https://dappermickie.github.io/T3DS/#live)** · [Download](https://github.com/DapperMickie/T3DS/releases/latest) · [Pair a computer](#pair-a-computer) · [Controls](#controls) · [Mobile feature comparison](docs/mobile-parity.md)
 
-[![Conversation on both 3DS screens](docs/screenshots/thread.png)](https://dappermickie.github.io/T3DS/#thread)
+[![A PC message moves the selected thread into Working as Get-Content runs](docs/screenshots/live.png)](https://dappermickie.github.io/T3DS/#live)
+
+**[Watch a run start on the PC](https://dappermickie.github.io/T3DS/#live)**. Leave the controls alone for ten seconds. The selected thread moves into Working, a single line shows the current tool, and the reply streams onto the upper screen. Choose **Replay** to try it again.
 
 **Click any screenshot to try that screen.** Use the virtual buttons, drag the lower screen or press the arrow keys, Enter and Escape. Q and E switch tabs. The [simulator](sim/README.md) runs the app’s own drawing and input code with sample data. It works offline and never connects to your machines. The handheld uses its system font.
 
 ## Take a tour
+
+The Projects and Threads lists follow the connected host, even with no conversation open. The selection follows a thread as it moves between groups. An amber refresh icon means the client is reconnecting or catching up. Scroll up to read while an answer arrives. Tap the down arrow beside Reply or press **A** on the open thread to catch up.
+
+| Conversation | Current tool | Streaming reply |
+| :---: | :---: | :---: |
+| [![Conversation](docs/screenshots/thread.png)](https://dappermickie.github.io/T3DS/#thread) | [![One line of tool activity](docs/screenshots/activity.png)](https://dappermickie.github.io/T3DS/#activity) | [![An answer arriving](docs/screenshots/stream.png)](https://dappermickie.github.io/T3DS/#stream) |
 
 | Projects | Thread groups | Thread actions |
 | :---: | :---: | :---: |
@@ -44,9 +52,9 @@ A native Nintendo 3DS client for T3 Code. Read a thread on the top screen, use t
 | :---: | :---: | :---: |
 | [![Issues on both 3DS screens](docs/screenshots/issues.png)](https://dappermickie.github.io/T3DS/#issues) | [![Discussion on both 3DS screens](docs/screenshots/discussion.png)](https://dappermickie.github.io/T3DS/#discussion) | [![New issue on both 3DS screens](docs/screenshots/newissue.png)](https://dappermickie.github.io/T3DS/#newissue) |
 
-| Open a PR |
-| :---: |
-| [![Open a PR on both 3DS screens](docs/screenshots/newpr.png)](https://dappermickie.github.io/T3DS/#newpr) |
+| Open a PR | Emoji reactions |
+| :---: | :---: |
+| [![Open a PR on both 3DS screens](docs/screenshots/newpr.png)](https://dappermickie.github.io/T3DS/#newpr) | [![Choose or remove a reaction](docs/screenshots/reactions.png)](https://dappermickie.github.io/T3DS/#reactions) |
 
 </details>
 
@@ -92,7 +100,7 @@ A native Nintendo 3DS client for T3 Code. Read a thread on the top screen, use t
 ## Pair a computer
 
 1. **On your computer**, start T3 Code and allow its HTTP server to listen on its Tailscale IPv4 address. Check the port and restrict access to trusted devices using the firewall and your tailnet policy. Open the pairing QR in T3 Code or run `t3 pair`.
-2. **On the SD card**, put [T3DS.3dsx](https://github.com/DapperMickie/T3DS/releases/download/v0.4.0/T3DS.3dsx) in `/3ds/T3DS/`. The optional CIA uses the same configuration folder. When upgrading, keep your existing configuration and `node.state`.
+2. **On the SD card**, put [T3DS.3dsx](https://github.com/DapperMickie/T3DS/releases/latest/download/T3DS.3dsx) in `/3ds/T3DS/`. The optional CIA uses the same configuration folder. When upgrading, keep your existing configuration and `node.state`.
 3. **First tailnet registration only** — Put a one-use, non-ephemeral [Tailscale auth key](https://login.tailscale.com/admin/settings/keys) in `/3ds/T3DS/auth.key`. Check the system clock and launch T3DS. Remove `auth.key` once the console has joined and saved `node.state`.
 4. **On the 3DS**, press **SELECT → Environments → X → Scan pairing QR**. With no saved machines, start at **Add environment**. Use **Enter a pairing code** if the camera cannot read the QR.
 5. **Review the destination**. If the QR contains a hostname, LAN address or HTTPS URL, enter that same computer’s Tailscale IPv4 and direct T3 HTTP port. Check the name and address before choosing **Pair & switch**. If prompted, approve on the computer and choose **Check approval** on the handheld.
@@ -106,7 +114,7 @@ Save up to **eight environments**. Press **A** to switch, or **Right** on a save
 
 T3DS still reads `direct.cfg` and `live.cfg` from `/3ds/T3DS/`. Keep one `NAME TAILSCALE_IPV4 PORT MCP_SESSION` line per machine in `direct.cfg`, using names without spaces. Keep one WebSocket session token per line in `live.cfg` in matching order. Both profile types share the eight-machine limit. The raw MCP inspector is under **Settings → Advanced** for MCP profiles.
 
-Paired machines use T3’s mobile WebSocket calls. Feature availability depends on the host version and session permissions. Grant only the access you need.
+Paired machines use T3’s mobile WebSocket calls. Direct profiles with a matching `live.cfg` session can use the same live lists and conversation stream. An MCP-only profile needs a manual list refresh and periodically checks an open conversation at the end of the chat. Feature availability depends on the host version and session permissions. Grant only the access you need.
 
 | Capability | Session scopes |
 | --- | --- |
@@ -137,7 +145,24 @@ If a previously working connection fails, check the 3DS clock, the host’s list
 
 In **Usage**, press left or right for Cost, Tokens or Limits. Up and down select a model or provider. **X** cycles 24 hours, 7 days, 30 days and 90 days, or toggles remaining and used quota. **A** inspects a bar. Move left or right through the chart and press **B** to leave inspection.
 
-**For files and shells**, select a thread and press **Right → Workspace**. Review the destination and changes before confirming. For attachments, put files in `/3ds/T3DS/attachments/` or select a workspace text file in the composer. A message can have up to eight attachments. SD images can be up to 10 MiB each and other SD files up to 50 MiB each.
+**In a conversation**, use **SELECT → Progress messages** to show the latest progress during a run, hide progress or keep it all. Tools have their own compact status line. It hides arguments and output, has no expandable history and disappears when work ends.
+
+**For files and shells**, select a thread and press **Right → Files, Git & terminal**. Review the destination and changes before confirming. For attachments, put files in `/3ds/T3DS/attachments/` or select a workspace text file in the composer. A message can have up to eight attachments. SD images can be up to 10 MiB each and other SD files up to 50 MiB each.
+
+### Control a browser on the host
+
+Select a thread and press **Right → Browser previews**. Pick a server tab and choose **Watch live preview** or **Control on 3DS**. To start fresh, choose **Open URL on 3DS**. For a desktop-only tab, **Open a copy on 3DS** opens its address on the server. Sign-ins and unsaved form contents may differ.
+
+[Try the interactive checklist](https://dappermickie.github.io/T3DS/#browser). The upper screen shows the page. Tap on its smaller copy below to click. Drag to scroll. **Release** gives up control and keeps watching. **B** exits and leaves the tab open. Inputs go to the host immediately while you have control.
+
+| Browser control | Action |
+| --- | --- |
+| Circle Pad / A | Move the pointer and click. |
+| D-pad | Scroll the page or choose a menu item. |
+| X / ZL / ZR | Type in the selected field, backspace or press Enter. Touch buttons also work on original 3DS systems. |
+| L / R / Y | Back, forward or reload. |
+| SELECT | Switch between the 400 × 240 and 800 × 480 viewports. |
+| URL | Enter another HTTP or HTTPS address. |
 
 <details>
 <summary>Optional voice dictation</summary>
@@ -156,10 +181,12 @@ Tap **Mic** in a thread or press **ZR** on New 3DS. Record up to 30 seconds. Pre
 
 The client targets T3’s orchestration protocol 2. Some operations can pause input while waiting for the host. If a send times out, check the thread before retrying.
 
-- The terminal shows a limited text history and accepts confirmed input. Full-screen terminal programs and direct pointer input in browser and device previews are unsupported.
+- Browser control requires a compatible server tab and permission. Device screenshots remain view-only. The terminal shows a limited text history and accepts confirmed input.
 - The editor works with complete text files up to 256 KiB. It checks for changes before saving, but another writer can still race the save.
 - PR creation uses the host’s chosen base, title and description. Workflow and scheduled task views operate on existing runs and schedules. Some host features and advanced settings remain desktop-only.
-- Simulator tests cover navigation and write confirmations. Live testing of this release used read-only requests. The camera, CIA launch and microphone still need a physical-console check.
+- Simulator tests cover navigation, streaming, browser input and write confirmations. Live host checks used read-only requests. Physical-console checks still include camera, CIA launch, microphone, font rendering and performance on a real tailnet connection.
+
+See the [mobile feature comparison](docs/mobile-parity.md) for the remaining gaps.
 
 ## Build from source
 
@@ -173,10 +200,10 @@ make all
 make cia  # optional, requires makerom 0.19
 ```
 
-See [the simulator guide](sim/README.md) for the desktop tests and WebAssembly build.
+The [client source](src/) includes [the application entry point](src/main.c). The build uses a checked-in [icon and emoji atlas](notices/ui-assets.md). See [the simulator guide](sim/README.md) for the desktop tests and WebAssembly build.
 
 ## License
 
 [GNU AGPL v3](LICENSE). See [third-party notices](notices) and the [quirc license](third_party/quirc/LICENSE). This software is based in part on the work of the Independent JPEG Group. The CIA configuration was adapted from 3DSPokeTrader. The launcher icon uses T3 Code’s production artwork, copyright 2026 T3 Tools Inc., under the [MIT license](notices/t3-code.txt).
 
-T3DS is an independent project unaffiliated with Nintendo, T3 Code or Tailscale.
+The interface uses [Tabler Icons, Google Noto Emoji and emoji-data](notices/ui-assets.md). T3DS is an independent project unaffiliated with Nintendo, T3 Code or Tailscale.
