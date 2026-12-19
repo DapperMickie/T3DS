@@ -98,6 +98,7 @@ AccessControlInfo:
     - APT:U
     - ac:u
     - cfg:u
+    - cam:u
     - fs:USER
     - gsp::Gpu
     - hid:USER

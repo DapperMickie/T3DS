@@ -1,0 +1,243 @@
+/* The metadata subscription is environment-wide. Only expose sessions belonging
+   to the thread that opened the sheet. Keep UI context out of wire payloads. */
+enum { M_REFRESH=700,M_NEW,M_SESSION,M_WRITE,M_BREAK,M_CLOSE,M_DEVICE,M_SCAN,
+       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT };
+static const char *machineThread(void){
+    Page *c=parentKind(CONTEXT);
+    return c?str(c->args,"threadId"):"";
+}
+static void machinePageOpen(int kind,json_t *context){
+    const char *id=str(context,"threadId");
+    if(kind!=DEVICES&&!*id){strcpy(status,"Select a thread first");return;}
+    if(kind==TERMINAL)fetchPage(kind,"subscribeTerminalMetadata",json_object());
+    else if(kind==DEVICES)fetchPage(kind,"device.list",json_pack("{s:b}","inspectOnly",1));
+    else if(kind==PREVIEWS)fetchPage(kind,"preview.list",json_pack("{s:s}","threadId",id));
+}
+static void machineObserve(const char *tid,const char *id){
+    fetchPage(REMOTE_TERM,"terminal.observe",json_pack("{s:s,s:s,s:i}",
+        "threadId",tid,"terminalId",id,"maxHistoryBytes",4096));
+}
+static void machinePageRows(Page *p){
+    json_t *d=p->data,*v,*a=p->args;size_t i;
+    const char *tid=machineThread();
+    switch(p->kind){
+    case TERMINAL:
+        rowName(p,"Terminals","");
+        if(*tid&&d)action(M_NEW,"Open new terminal");
+        EACH(GET(d,"terminals"),i,v){
+            if(strcmp(tid,str(v,"threadId"))||!*str(v,"terminalId"))continue;
+            option(M_SESSION,i,*str(v,"label")?str(v,"label"):str(v,"terminalId"),
+                   str(v,"status"),str(v,"cwd"));
+        }
+        break;
+    case REMOTE_TERM:
+        rowName(p,"Terminal output","");
+        v=GET(d,"snapshot");
+        if(!strcmp(str(v,"status"),"running")&&!strcmp(str(v,"threadId"),tid)
+           &&!strcmp(str(v,"terminalId"),str(a,"terminalId"))){
+            action(M_WRITE,"Send command");action(M_BREAK,"Send Ctrl+C");
+            action(M_CLOSE,"Close terminal");
+        }
+        break;
+    case DEVICES:
+        rowName(p,"Devices","");
+        EACH(GET(d,"sessions"),i,v)if(!strcmp(tid,str(v,"threadId"))&&*str(v,"deviceId"))
+            option(M_DISCONNECT,i,"Disconnect session",str(v,"platform"),str(v,"deviceId"));
+        EACH(GET(d,"devices"),i,v)if(*str(v,"id")&&*str(v,"hostId"))
+            option(M_DEVICE,i,str(v,"name"),IS(v,"booted")?"Running":"Stopped",str(v,"hostId"));
+        if(d)action(M_SCAN,"Discover devices");
+        break;
+    case REMOTE_DEVICE:
+        rowName(p,"Device","");
+        if(IS(a,"booted"))action(M_VIEW,"View screenshot");
+        if(*tid)action(M_CONNECT,IS(a,"booted")?"Connect to thread":"Boot and connect");
+        return;
+    case PREVIEWS:
+        rowName(p,"Browser previews","");
+        if(d)action(M_URL,"Open URL on host");
+        EACH(GET(d,"sessions"),i,v){
+            if(strcmp(tid,str(v,"threadId"))||!*str(v,"tabId"))continue;
+            json_t *n=GET(v,"navStatus");
+            option(M_TAB,i,*str(n,"title")?str(n,"title"):str(v,"tabId"),str(n,"_tag"),str(n,"url"));
+        }
+        break;
+    case REMOTE_VIEW:
+        rowName(p,*str(a,"tabId")?"Live preview":"Device screen","Retry");
+        action(M_EXIT,"Return to details");
+        action(M_REFRESH,"Reconnect");
+        return;
+    case REMOTE_BROWSER:
+        rowName(p,"Browser tab","");
+        if(!strcmp(str(a,"runtime"),"server"))action(M_VIEW,"Watch live preview");
+        action(M_RELOAD,"Hard reload");action(M_TAB_CLOSE,"Close tab");return;
+    }
+    action(M_REFRESH,"Refresh");
+}
+/* Plain scrollback only. Suppress CSI, OSC and other terminal control strings. */
+static void machineHistory(const char *s){
+    size_t n=strlen(s);
+    if(n>4096){s+=n-4096;while((*s&0xc0)==0x80)s++;}
+    char *buf=malloc(4097);if(!buf)return;
+    size_t used=0;
+    while(*s){
+        unsigned char c=*s++;
+        if(c==27&&*s){
+            char op=*s++;
+            if(op=='['){
+                while(*s){unsigned char b=*s++;if(b>=64&&b<=126)break;}
+            }else if(strchr("]P^_X",op)){
+                while(*s&&*s!=7&&!(s[0]==27&&s[1]=='\\'))s++;
+                if(*s)s+=*s==7?1:2;
+            }else if((op=='('||op==')')&&*s)s++;
+        }else if(c=='\r'){if(*s!='\n')buf[used++]='\n';}
+        else if(c=='\n'||c=='\t'||(c>=32&&c!=127))buf[used++]=c;
+    }
+    buf[used]=0;codeLines(buf,false);free(buf);
+}
+static void terminalEvent(json_t *event){
+    Page *p=parentKind(REMOTE_TERM);if(!p)return;
+    json_t *v=GET(foreground.done&&foreground.tag&&!strcmp(foreground.tag,"terminal.observe")?foreground.value:p->data,"snapshot");
+    if(!v||strcmp(str(p->args,"threadId"),str(event,"threadId"))||
+       strcmp(str(p->args,"terminalId"),str(event,"terminalId")))return;
+    const char *type=str(event,"type");
+    if(!strcmp(type,"output")){
+        const char *s=str(v,"history"),*data=str(event,"data");
+        size_t m=strlen(s),n=strlen(data);
+        if(n>4096){data+=n-4096;n=4096;}
+        if(m>4096-n){s+=m-(4096-n);m=4096-n;}
+        char buf[4097];
+        memcpy(buf,s,m);memcpy(buf+m,data,n);buf[m+n]=0;
+        char *first=buf;while((*first&0xc0)==0x80)first++;
+        putString(v,"history",first);
+    }else if(!strcmp(type,"cleared"))putString(v,"history","");
+    else if(!strcmp(type,"exited")||!strcmp(type,"closed")||!strcmp(type,"error")){
+        putString(v,"status",type);
+        if(GET(event,"exitCode"))json_object_set(v,"exitCode",GET(event,"exitCode"));
+    }else if(GET(event,"snapshot"))json_object_update(v,GET(event,"snapshot"));
+    else return;
+    terminalChanged=true;
+}
+static void machinePageText(Page *p){
+    json_t *a=p->args,*d=p->data,*v;
+    if(p->kind==REMOTE_TERM){
+        v=GET(d,"snapshot");
+        note(str(a,"terminalId"),EMPHASIS);pair("Status",str(v,"status"));pair("Path",str(v,"cwd"));
+        if(json_is_integer(GET(v,"exitCode")))countPair("Exit",NUM(v,"exitCode"));
+        note(*terminalSubscription?"Live output":"Y refreshes recent output",FADED);
+        if(d&&!v)note("No terminal snapshot received",REMOVED);
+        machineHistory(str(v,"history"));return;
+    }
+    if(p->kind==REMOTE_DEVICE){
+        note(str(a,"name"),EMPHASIS);pair("Host",str(a,"hostId"));pair("Device",str(a,"id"));
+        pair("Platform",str(a,"platform"));pair("Version",str(a,"version"));
+        note(IS(a,"physical")?"Physical device":"Virtual device",FADED);
+        if(!*machineThread())note("Select a thread to connect",FADED);
+        return;
+    }
+    if(p->kind==REMOTE_BROWSER){
+        v=GET(a,"navStatus");note(str(v,"title"),EMPHASIS);note(str(v,"url"),PLAIN);
+        pair("Status",str(v,"_tag"));pair("Runtime",str(a,"runtime"));pair("Tab",str(a,"tabId"));
+        pair("Updated",str(a,"updatedAt"));return;
+    }
+    Page *context=parentKind(CONTEXT);
+    if(context)note(str(context->args,"title"),EMPHASIS);
+    if(p->kind==DEVICES){
+        pair("Host",str(d,"hostStatus"));note("Discovery can start host tools.",FADED);
+        if(d&&!json_array_size(GET(d,"devices")))note("No devices listed",PLAIN);
+    }else if(d&&optionCount==2)note(p->kind==TERMINAL?"No terminals in this thread":"No tabs in this thread",FADED);
+    if(sel>=0&&sel<optionCount){
+        Option *o=&options[sel];gap();note(o->label,PLAIN);note(o->sub,FADED);
+        if(o->code==M_SESSION)pair("Session",str(json_array_get(GET(d,"terminals"),o->arg),"terminalId"));
+    }
+}
+static void machinePagePick(Page *p,int code,int arg,int delta){
+    (void)delta;
+    json_t *a=p->args,*d=p->data,*v,*q;
+    const char *tid=machineThread();
+    char target[768];
+    switch(code){
+    case M_VIEW:{
+        int before=depth;showPage(REMOTE_VIEW,json_incref(a));
+        if(depth<=before)break;
+        /* The new page retains the same immutable session descriptor. */
+    }
+    /* fall through */
+    case -1:
+        if(*str(a,"tabId"))previewStart(tid,str(a,"tabId"),NULL);
+        else previewStart(str(a,"hostId"),str(a,"id"),str(a,"platform"));
+        break;
+    case M_EXIT:previousPage();break;
+    case M_REFRESH:reloadPage();break;
+    case M_NEW:{
+        Page *c=parentKind(CONTEXT);
+        if(!c||!*tid)return;
+        const char *cwd=str(c->args,"cwd");
+        if(!keyboard("Shell working directory",cwd))return;
+        char id[64];snprintf(id,sizeof id,"3ds-%llu",(unsigned long long)osGetTime());
+        q=json_pack("{s:s,s:s,s:s}","threadId",tid,"terminalId",id,"cwd",entry);
+        snprintf(target,sizeof target,"%s / %s",tid,id);
+        confirmWrite("terminal.open",q,"Start shell",target,entry,false);break;
+    }
+    case M_SESSION:
+        v=json_array_get(GET(d,"terminals"),arg);
+        if(v)machineObserve(tid,str(v,"terminalId"));
+        break;
+    case M_WRITE:case M_BREAK:case M_CLOSE:{
+        const char *id=str(a,"terminalId");
+        if(!*id||!*tid)return;
+        snprintf(target,sizeof target,"%s / %s",tid,id);
+        if(code==M_WRITE&&!keyboard("Command followed by Enter",""))return;
+        q=json_pack("{s:s,s:s}","threadId",tid,"terminalId",id);
+        if(code==M_CLOSE){
+            confirmWrite("terminal.close",q,"Close terminal",target,"Stop this shell and its running process.",false);break;
+        }
+        char line[sizeof entry+1];
+        if(code==M_WRITE)snprintf(line,sizeof line,"%s\r",entry);
+        putString(q,"data",code==M_WRITE?line:"\003");
+        v=GET(d,"snapshot");
+        if(IS(v,"supportsConditionalWrites")&&NUM(v,"pid")>0)putInt(q,"expectedPid",NUM(v,"pid"));
+        confirmWrite("terminal.write",q,code==M_WRITE?"Send command + Enter":"Send Ctrl+C",target,
+                     code==M_WRITE?entry:"Interrupt the foreground process.",false);break;
+    }
+    case M_SCAN:
+        confirmWrite("device.list",json_object(),"Discover devices","Configured device hosts",
+                     "Start device services and install required tools if needed.",false);break;
+    case M_DEVICE:case M_TAB:
+        v=json_array_get(GET(d,code==M_DEVICE?"devices":"sessions"),arg);
+        if(v)showPage(code==M_DEVICE?REMOTE_DEVICE:REMOTE_BROWSER,json_incref(v));
+        break;
+    case M_CONNECT:case M_DISCONNECT:{
+        bool open=code==M_CONNECT;
+        v=open?a:json_array_get(GET(d,"sessions"),arg);
+        const char *id=str(v,open?"id":"deviceId"),*host=str(v,"hostId");
+        if(!*tid||!*id||!*host)return;
+        q=json_pack("{s:s,s:s,s:s}","threadId",tid,"hostId",host,"deviceId",id);
+        if(open)putString(q,"platform",str(v,"platform"));
+        snprintf(target,sizeof target,"%s / %s / %s",tid,host,id);
+        confirmWrite(open?"device.open":"device.close",q,open?"Connect device":"Disconnect device",target,
+                     open?"Boot if needed and connect to this thread. Host charges may apply.":"Leave the device running.",false);break;
+    }
+    case M_URL:
+        if(!keyboard("HTTP or HTTPS URL","https://"))return;
+        if(strncasecmp(entry,"https://",8)&&strncasecmp(entry,"http://",7)){strcpy(status,"Use http:// or https://");return;}
+        q=json_pack("{s:s,s:s}","threadId",tid,"url",entry);
+        confirmWrite("preview.open",q,"Open browser tab",tid,entry,false);break;
+    case M_RELOAD:case M_TAB_CLOSE:
+        snprintf(target,sizeof target,"%s / %s",tid,str(a,"tabId"));
+        q=json_pack("{s:s,s:s}","threadId",tid,"tabId",str(a,"tabId"));
+        if(code==M_RELOAD)json_object_set_new(q,"hardReload",json_true());
+        confirmWrite(code==M_RELOAD?"preview.adjust":"preview.close",q,
+                     code==M_RELOAD?"Hard reload":"Close tab",target,str(GET(a,"navStatus"),"url"),false);break;
+    }
+}
+static void machinePageSaved(const Remote *r){
+    previousPage();
+    Page *p=currentPage();if(!p)return;
+    if(!strcmp(r->tag,"terminal.open")){
+        if(p->kind==TERMINAL&&json_is_object(r->value)&&*str(r->value,"terminalId"))
+            json_array_append(GET(p->data,"terminals"),r->value);
+        machineObserve(str(r->args,"threadId"),str(r->args,"terminalId"));return;
+    }
+    if(p->kind==REMOTE_DEVICE||p->kind==REMOTE_BROWSER||!strcmp(r->tag,"terminal.close"))previousPage();
+    reloadPage();
+}

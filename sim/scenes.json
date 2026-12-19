@@ -1,0 +1,142 @@
+{
+  "projects": [
+    "Projects",
+    ""
+  ],
+  "thread": [
+    "Conversation",
+    "down a"
+  ],
+  "threads": [
+    "Thread groups",
+    "r down"
+  ],
+  "actions": [
+    "Thread actions",
+    "down a right"
+  ],
+  "reply": [
+    "Reply & dictation",
+    "down a right down4 a"
+  ],
+  "queue": [
+    "Message queue",
+    "down a right down2 a"
+  ],
+  "approvals": [
+    "Approvals",
+    "r down a tap224,220 a"
+  ],
+  "model": [
+    "Model & permissions",
+    "down a right down a"
+  ],
+  "draft": [
+    "New thread",
+    "right a down3"
+  ],
+  "attachments": [
+    "Attachments",
+    "right a down a down a"
+  ],
+  "cost": [
+    "Cost",
+    "r r"
+  ],
+  "tokens": [
+    "Tokens",
+    "r r right"
+  ],
+  "inspect": [
+    "Inspect an hour",
+    "r r right zl a left3"
+  ],
+  "limits": [
+    "Provider limits",
+    "r r right right"
+  ],
+  "prs": [
+    "Pull requests",
+    "l l"
+  ],
+  "diff": [
+    "Review a diff",
+    "l l a down2 a a"
+  ],
+  "checks": [
+    "PR checks",
+    "l l a down a"
+  ],
+  "newpr": [
+    "Open a PR",
+    "l l zr a down a down a"
+  ],
+  "issues": [
+    "Issues",
+    "l"
+  ],
+  "discussion": [
+    "Discussion",
+    "l a a"
+  ],
+  "newissue": [
+    "New issue",
+    "l zr a"
+  ],
+  "workspace": [
+    "Workspace",
+    "down a right down3 a"
+  ],
+  "editor": [
+    "File editor",
+    "down a right down3 a a a a x down"
+  ],
+  "changes": [
+    "Local changes",
+    "down a right down3 a down a"
+  ],
+  "commit": [
+    "Commit files",
+    "down a right down3 a down a a"
+  ],
+  "branches": [
+    "Branches & worktrees",
+    "down a right down3 a down2 a a down2"
+  ],
+  "terminal": [
+    "Live terminal",
+    "down a right down3 a down3 a down a"
+  ],
+  "browser": [
+    "Browser preview",
+    "down a right down3 a down4 a down a a"
+  ],
+  "device": [
+    "Device preview",
+    "down a right down3 a down5 a a a"
+  ],
+  "workflows": [
+    "Workflows",
+    "right down12 a a"
+  ],
+  "schedule": [
+    "Scheduled tasks",
+    "right down13 a a"
+  ],
+  "manage": [
+    "Project settings",
+    "right down5 a"
+  ],
+  "settings": [
+    "Settings",
+    "select"
+  ],
+  "environments": [
+    "Environments",
+    "select a"
+  ],
+  "pairing": [
+    "Pair by QR",
+    "select a x a"
+  ]
+}
