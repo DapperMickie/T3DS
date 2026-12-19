@@ -66,6 +66,7 @@ static void testNavigation(void){
     assert(!strcmp(thread,"t0"));
     press(KEY_SELECT);press(KEY_SELECT);assert(messages==socket);
     press(KEY_DDOWN);COPY(typed,"Reply to the open thread");press(KEY_X);assert(simSent==1);
+    assert(messages==socket&&strstr(chat.text[chat.length-1],"Reply to the open thread"));
     assert(!strcmp(thread,"t0"));
     touchTap(22,218);assert(stopArmed);
     now+=3300;tick();assert(!stopArmed&&!simStops);
@@ -156,15 +157,23 @@ static void stress(void){
 #include "integration.h"
 #include "pairing-checks.h"
 #include "workspace-checks.h"
+#include "conversation-checks.h"
+#include "browser-checks.h"
+#include "emoji-checks.h"
+#include "sidebar-checks.h"
 static void checks(void){
     testNavigation();puts("PASS navigation, touch, scroll, inspect, chat, search, tools, host switch");
     testRecovery();puts("PASS timeout, stale replies, offline recovery, missing prices and permissions");
+    testConversation();puts("PASS live snapshots, mirrored and split deltas, Unicode offsets, follow, replay, repair and reconnect");
+    testSidebar();puts("PASS shell stream, grouping, gestures, replay, project updates and collapsed tool status");
     testFileEditing();puts("PASS file edit, conflict detection, CRLF, undo, new file and save without repeat");
     testComposer();puts("PASS attachments, drafts, model options and worktree launch");
     testThreadActions();puts("PASS configuration, message queue, approval and question");
     testTracker();puts("PASS PR creation, issue creation, review, checks, diff, comment and edit");
+    testEmoji();puts("PASS mobile icon masks, joined emoji, safe wrapping, shortcodes and PR/issue reactions");
     testGit();puts("PASS commits, worktree confirmation, Git progress and premature exit");
     testMachine();puts("PASS shell stream isolation, terminal input review, device and browser previews");
+    testBrowser();puts("PASS server tab creation, watch, control handoff, tap mapping, scroll, keyboard, viewport and desktop copy");
     testAutomation();puts("PASS scheduled task edit, pause and workflow question");
     testProjects();puts("PASS rename, fork, project settings, clone and separate registration review");
     testLiveQuestions();puts("PASS incoming requests, badge and direct access");

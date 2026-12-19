@@ -2,13 +2,6 @@
    Translate the app's local operations to the same v2 HTTP and WebSocket
    calls as a phone. Keep direct.cfg profiles on their established path. */
 #if !defined(T3DS_SIM) || !defined(T3DS_WEB)
-static json_t *mobileProjects,*mobileThreads,*mobileById;
-static u64 shellTime;
-static void forgetMobileShell(void){
-    json_decref(mobileProjects);mobileProjects=NULL;
-    json_decref(mobileThreads);mobileThreads=NULL;
-    json_decref(mobileById);mobileById=NULL;shellTime=0;
-}
 static json_t *mobileError(const char *error){COPY(status,error);return NULL;}
 #ifdef T3DS_SIM
 /* Only used by the desktop contract tests. The demo has no network. */
@@ -52,52 +45,9 @@ static json_t *mobileId(void){
     return json_string(s);
 }
 #endif
-static int mobileNewest(const void *x,const void *y){
-    json_t *a=*(json_t* const*)x,*b=*(json_t* const*)y;
-    if(IS(a,"pinned")!=IS(b,"pinned"))return IS(b,"pinned")?1:-1;
-    int byTime=strcmp(str(b,"updatedAt"),str(a,"updatedAt"));
-    return byTime?byTime:strcmp(str(a,"threadId"),str(b,"threadId"));
-}
-static bool mobileSnapshot(json_t *v){
-    if(!json_is_array(GET(v,"projects"))||!json_is_array(GET(v,"threads")))return false;
-    size_t i,n=0;json_t *it;
-    size_t size=json_array_size(GET(v,"threads"));
-    json_t **rows=calloc(size?size:1,sizeof *rows);
-    if(!rows)return false;
-    forgetMobileShell();
-    mobileProjects=json_array();mobileThreads=json_array();mobileById=json_object();
-    EACH(GET(v,"projects"),i,it){
-        if(!*str(it,"id")||*str(it,"deletedAt"))continue;
-        if(json_array_append(mobileProjects,it))goto fail;
-    }
-    time_t now=time(NULL);
-    EACH(GET(v,"threads"),i,it){
-        const char *id=str(it,"id"),*run=str(it,"status"),*override=str(it,"settledOverride");
-        if(!*id||GET(mobileById,id)||*str(it,"deletedAt")||*str(it,"archivedAt"))continue;
-        bool pending=IS(it,"waitingForInput")||IS(it,"hasPendingApproval")||
-            IS(it,"hasPendingUserInput")||json_is_object(GET(it,"pendingRuntimeRequest"))||
-            !strcmp(run,"waiting")||!strcmp(run,"waiting_for_input");
-        bool settled=!strcmp(override,"settled")||
-            (!*override&&*str(it,"settledAt")&&!working(run)&&!pending);
-        /* Retain only the sidebar fields after parsing a large snapshot. */
-        json_t *t=json_pack("{s:s,s:s,s:s,s:s,s:s,s:s,s:i,s:b,s:b,s:b,s:b}",
-            "threadId",id,"title",str(it,"title"),"projectId",str(it,"projectId"),
-            "status",*run?run:"idle","model",str(GET(it,"modelSelection"),"model"),
-            "updatedAt",str(it,"updatedAt"),"itemCount",NUM(it,"itemCount"),
-            "pinned",*str(it,"pinnedAt")||IS(it,"pinned"),"snoozed",stamp(str(it,"snoozedUntil"))>now,
-            "settled",settled,"waitingForInput",pending);
-        if(!t||json_object_set_new(mobileById,id,t))goto fail;
-        rows[n++]=t;
-    }
-    qsort(rows,n,sizeof *rows,mobileNewest);
-    for(i=0;i<n;i++)if(json_array_append(mobileThreads,rows[i]))goto fail;
-    free(rows);shellTime=osGetTime();return true;
-fail:
-    forgetMobileShell();free(rows);return false;
-}
 static bool ensureMobileShell(void){
-    if(mobileProjects&&osGetTime()-shellTime<60000)return true;
-    forgetMobileShell();
+    if(mobileProjects&&!sidebar.repair&&(sidebar.synced||osGetTime()-shellTime<60000))return true;
+    sidebarCancel();
 #ifdef T3DS_SIM
     return mobileSnapshot(testResponse);
 #else
@@ -105,6 +55,8 @@ static bool ensureMobileShell(void){
     json_t *r=mobileHttp(&hosts[current],liveKeys[current],NULL,&code);
     bool ok=code==200&&mobileSnapshot(r);
     json_decref(r);
+    /* A manual reload from either list must update the other one, too. */
+    if(ok&&sidebar.valid)sidebar.dirty=sidebar.projects=true;
     if(!ok)mobileError(code==401||code==403?"Pair this environment again in Settings":
                         code==200?"Can't load the project list":"Check Tailscale and the T3 port");
     return ok;
@@ -131,7 +83,7 @@ static json_t *mobileSearch(json_t *args){
     EACH(GET(r,"matches"),i,v){
         const char *id=str(v,"threadId");
         json_t *item=GET(mobileById,id);
-        if(!item||GET(seen,id))continue;
+        if(!json_is_object(item)||GET(seen,id))continue;
         json_t *hit=json_copy(item);putString(hit,"snippet",str(v,"snippet"));
         json_array_append_new(list,hit);json_object_set_new(seen,id,json_true());
     }
@@ -222,6 +174,12 @@ static json_t *mobileDefaultModel(const char *pid){
     json_decref(m);
     return mobileError("Select a model in New thread options");
 }
+static void invalidateMobileShell(void){
+    /* A failed mutation might never navigate back through the list loader.
+       Keep the resume path alive and repair the cache outside the callback. */
+    if(sidebar.valid)sidebar.repair=true;
+    else forgetMobileShell();
+}
 static json_t *mobileSubmit(const char *tag,json_t *command){
     if(!command)return mobileError("Could not prepare the request");
     if(json_object_set_new(command,"commandId",mobileId())){
@@ -229,7 +187,8 @@ static json_t *mobileSubmit(const char *tag,json_t *command){
     }
     /* A lost response can still mean the host accepted the command. Do
        not reuse a possibly stale list, and never retry a mutation here. */
-    forgetMobileShell();
+    if(!sidebarActive()||!strcmp(tag,"projects.mutate")||!strcmp(tag,"orchestration.launchThread"))
+        invalidateMobileShell();
     return exchangeMobile(tag,command,true);
 }
 static json_t *mobileMessage(json_t *args){
@@ -254,7 +213,7 @@ static json_t *mobileProject(const char *tool,json_t *args){
         return exchangeMobile("sourceControl.cloneRepository",json_incref(args),true);
     bool create=!strcmp(tool,"t3_project_create");
     if(create&&!*str(args,"workspaceRoot")){
-        forgetMobileShell();
+        invalidateMobileShell();
         return exchangeMobile("projects.createNew",json_pack("{s:s}","name",str(args,"title")),true);
     }
     json_t *cmd=json_copy(args);
@@ -341,6 +300,4 @@ static json_t *mobileRpc(const char *tool,json_t *args){
     status[0]=0;
     json_t *r=mobileOperation(tool,args);json_decref(args);return r;
 }
-#else
-static void forgetMobileShell(void){}
 #endif

@@ -140,9 +140,36 @@ static const char *itemState(json_t *item){
     if(issues())return str(GET(item,"state"),"name");
     return IS(item,"isDraft")?"draft":str(item,"state");
 }
+static const char *const emotes[]={"thumbs-up","thumbs-down","laugh","hooray","confused","heart","rocket","eyes"};
+static const char *const reactionGlyphs[]={"👍","👎","😄","🎉","😕","❤️","🚀","👀"};
+static const char *const reactionNames[]={"Thumbs up","Thumbs down","Laugh","Hooray","Confused","Heart","Rocket","Eyes"};
+static json_t *reactionFor(json_t *item,int j){
+    size_t i;json_t *e;
+    EACH(GET(item,"reactions"),i,e)if(!strcmp(str(e,"content"),emotes[j]))return e;
+    return NULL;
+}
+static void reactionSummary(json_t *item){
+    char row[192]={0};
+    for(int j=0;j<8;j++){
+        int n=NUM(reactionFor(item,j),"count");
+        if(n>0){
+            size_t used=strlen(row);
+            snprintf(row+used,sizeof row-used,"%s%s %d",used?"    ":"",reactionGlyphs[j],n);
+        }
+    }
+    if(*row){gap();note(row,PLAIN);}
+}
+static void ticketProse(const char *s){
+    /* Shortcodes are a presentation detail. Retain the source for edits. */
+    if(!strchr(s,':')){note(s,PLAIN);return;}
+    size_t len=strlen(s);
+    char *expanded=len<=512*1024?malloc(4*len+1):NULL;
+    if(expanded)expandEmoji(expanded,4*len+1,s);
+    note(expanded?expanded:s,PLAIN);free(expanded);
+}
 static void itemSummary(json_t *item,bool body){
     char label[260];itemLabel(label,sizeof label,item);
-    note(label,EMPHASIS);note(str(item,"title"),PLAIN);
+    note(label,EMPHASIS);ticketProse(str(item,"title"));
     const char *author=str(GET(item,"author"),"login");
     snprintf(label,sizeof label,"%s    %s%s    %.10s",itemState(item),*author?"@":"",author,str(item,"updatedAt"));
     note(label,FADED);gap();
@@ -158,7 +185,7 @@ static void itemSummary(json_t *item,bool body){
         namesLine("Assigned",GET(item,"assignees"),"login");countPair("Comments",NUM(item,"commentCount"));
     }
     namesLine("Labels",GET(item,"labels"),"name");
-    if(body){gap();note(*str(item,"body")?str(item,"body"):"No description",PLAIN);}
+    if(body){gap();ticketProse(*str(item,"body")?str(item,"body"):"No description");reactionSummary(item);}
 }
 static void threadFromReference(json_t *v){
     Inbox a={0};
@@ -181,7 +208,6 @@ enum {
     Q_THREAD,Q_RESOLVE,Q_REPLY,Q_MORE,Q_COMMIT,Q_REVIEW_LINE,Q_OLD,Q_REACTION,Q_STATE_CHANGE,Q_QUESTION,
     Q_DISCUSS,Q_EDIT_COMMENT,Q_OPEN_PR,Q_MERGE,Q_PICK_METHOD,Q_DIFF_FILE,Q_VIEWED,Q_AUDIENCE,Q_ERROR
 };
-static const char *emotes[]={"thumbs-up","thumbs-down","laugh","hooray","confused","heart","rocket","eyes"};
 static const char *pickLabel(int code){
     switch(code){
     case Q_REVIEWERS:return "Reviewers";
@@ -211,15 +237,16 @@ static json_t *discussionThread(Page *p,int i){
     return i<n?json_array_get(GET(p->data,"reviewThreads"),i):json_array_get(GET(p->data,"overviewThreads"),i-n);
 }
 static void commentOptions(Page *p,json_t *d){
-    size_t i;json_t *v;
+    size_t i;json_t *v;char previewText[144];
     EACH(discussionList(p),i,v){
         char date[16];snprintf(date,sizeof date,"%.10s",str(v,"createdAt"));
-        option(Q_DISCUSS,i,str(GET(v,"author"),"login"),IS(v,"internal")?"Internal":date,
-               *str(v,"body")?str(v,"body"):str(v,"reviewState"));
+        expandEmoji(previewText,sizeof previewText,*str(v,"body")?str(v,"body"):str(v,"reviewState"));
+        option(Q_DISCUSS,i,str(GET(v,"author"),"login"),IS(v,"internal")?"Internal":date,previewText);
     }
     for(int j=0;(v=discussionThread(p,j))&&canAdd();j++){
         json_t *m=json_array_get(GET(v,"comments"),0);
-        option(Q_THREAD,j,*str(v,"path")?str(v,"path"):"Discussion",IS(v,"isResolved")?"Resolved":"Open",str(m,"body"));
+        expandEmoji(previewText,sizeof previewText,str(m,"body"));
+        option(Q_THREAD,j,*str(v,"path")?str(v,"path"):"Discussion",IS(v,"isResolved")?"Resolved":"Open",previewText);
     }
     EACH(GET(p->data,"commits"),i,v)option(Q_COMMIT,i,str(v,"messageHeadline"),"Commit",str(v,"committedDate"));
     if(*str(p->data,"commentsCursor")||*str(p->data,"nextCursor"))action(Q_OLD,"Older comments");
@@ -320,12 +347,12 @@ static void ticketRows(Page *p){
     case REACTIONS:
         rowName(p,"React","");
         for(int j=0;j<8;j++){
-            json_t *e;bool mine=false;int count=0;
-            EACH(GET(v,"reactions"),i,e)if(!strcmp(str(e,"content"),emotes[j])){
-                mine=IS(e,"viewerHasReacted");count=NUM(e,"count");
-            }
-            snprintf(line,sizeof line,"%s  %d",mine?"Remove":"Add",count);
-            option(Q_REACTION,j,emotes[j],line,NULL);
+            json_t *e=reactionFor(v,j);
+            char name[48];snprintf(name,sizeof name,"%s   %s",reactionGlyphs[j],reactionNames[j]);
+            int count=NUM(e,"count");
+            if(count)snprintf(line,sizeof line,"%d   %s",count,IS(e,"viewerHasReacted")?"Remove":"Add");
+            else strcpy(line,"Add");
+            option(Q_REACTION,j,name,line,NULL);
         }
         break;
     case EDIT_ITEM:
@@ -418,6 +445,15 @@ static void ticketText(Page *p){
     json_t *v=p->data,*a=p->args,*d=itemData(),*it;size_t i;
     Option *selected=&options[sel];
     if(p->kind==ITEM){if(v)itemSummary(v,true);return;}
+    if(p->kind==REACTIONS){
+        if(!v)return;
+        if(p->mode)note(str(GET(v,"author"),"login"),EMPHASIS);
+        else{char name[192];itemLabel(name,sizeof name,d);note(name,EMPHASIS);}
+        ticketProse(p->mode?str(v,"body"):str(d,"title"));
+        reactionSummary(v);
+        gap();note("Choose a reaction below. You can review it before sending.",FADED);
+        return;
+    }
     if(p->kind==FILTERS){
         note(ticketTitle(),EMPHASIS);note("Choose filters below. Press X to apply.",PLAIN);gap();
         pair("Project",*str(a,"projectId")?projectName(str(a,"projectId")):"All projects");
@@ -437,8 +473,8 @@ static void ticketText(Page *p){
     }
     if(p->kind==NEW_ISSUE){
         note(str(a,"scope"),EMPHASIS);gap();
-        note(*str(a,"title")?str(a,"title"):"Add a title to start your issue.",PLAIN);
-        gap();note(str(a,"body"),PLAIN);return;
+        ticketProse(*str(a,"title")?str(a,"title"):"Add a title to start your issue.");
+        gap();ticketProse(str(a,"body"));return;
     }
     if(p->kind==PATCH){
         const char *s=str(v,"patch");
@@ -456,13 +492,13 @@ static void ticketText(Page *p){
             json_t *t=p->mode?v:discussionThread(p,selected->arg);
             note(str(t,"path"),EMPHASIS);if(NUM(t,"line"))countPair("Line",NUM(t,"line"));
             if(IS(t,"isOutdated"))note("Outdated",REMOVED);
-            EACH(GET(t,"comments"),i,it){gap();note(str(GET(it,"author"),"login"),EMPHASIS);note(str(it,"body"),PLAIN);}
+            EACH(GET(t,"comments"),i,it){gap();note(str(GET(it,"author"),"login"),EMPHASIS);ticketProse(str(it,"body"));reactionSummary(it);}
         }else if(p->mode==Q_DISCUSS||(optionCount&&selected->code==Q_DISCUSS)){
             it=p->mode?v:json_array_get(discussionList(p),selected->arg);
             note(str(GET(it,"author"),"login"),EMPHASIS);
             note(str(it,"createdAt"),FADED);
             if(IS(it,"internal"))note("Internal note",REMOVED);
-            note(str(it,"reviewState"),FADED);gap();note(str(it,"body"),PLAIN);
+            note(str(it,"reviewState"),FADED);gap();ticketProse(str(it,"body"));reactionSummary(it);
         }else if(optionCount&&selected->code==Q_COMMIT){
             it=json_array_get(GET(v,"commits"),selected->arg);
             note(str(it,"messageHeadline"),EMPHASIS);gap();note(str(it,"oid"),PLAIN);
@@ -667,12 +703,13 @@ static void ticketPick(Page *p,int code,int arg,int delta){
         }
         break;
     case Q_REACTION:{
-        if(!v)break;
-        bool mine=false;size_t i;EACH(GET(v,"reactions"),i,it)
-            if(!strcmp(str(it,"content"),emotes[arg]))mine=IS(it,"viewerHasReacted");
+        if(!v||arg<0||arg>=8)break;
+        bool mine=IS(reactionFor(v,arg),"viewerHasReacted");
+        if(p->mode&&!*str(v,"id")){strcpy(status,"Missing comment ID");break;}
         args=ref();putString(args,"content",emotes[arg]);json_object_set_new(args,"reacted",json_boolean(!mine));
         if(p->mode)putString(args,"subjectId",str(v,"id"));
-        itemWrite(issues()?"issues.react":"pullRequests.setReaction",args,mine?"Remove reaction":"Add reaction",emotes[arg]);break;
+        char choice[64];snprintf(choice,sizeof choice,"%s  %s",reactionGlyphs[arg],reactionNames[arg]);
+        itemWrite(issues()?"issues.react":"pullRequests.setReaction",args,mine?"Remove reaction":"Add reaction",choice);break;
     }
     case Q_LABELS:case Q_ASSIGNEES:case Q_REVIEWERS:
         args=ref();if(issues())json_object_del(args,"key");

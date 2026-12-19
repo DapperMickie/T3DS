@@ -1,7 +1,17 @@
 /* Include after live.h. Call previewTick once per main loop after ts3ds_poll.
    All transport state belongs to this viewer, never the RPC socket. */
+enum { VIEW_FREE,VIEW_ME,VIEW_AGENT,VIEW_OTHER };
 static struct {
     bool active,device,ready,dirty;
+    bool interactive,controlKnown,canOperate,down,drag,pointing;
+    int owner,vw,vh,fw,fh,x,y,tx,ty,prevX,prevY,menuIndex;
+    json_int_t generation;
+    json_t *menu,*dialog;
+    int dialogLine;
+    bool dialogAccept,dialogSent;
+    char prompt[2049];
+    u64 hintUntil;
+    char hint[96];
     int host;
     const char *error;
     u16 pixels[400*240];
@@ -34,11 +44,15 @@ static void previewStop(void){
 #ifndef T3DS_SIM
     previewRelease();
 #endif
+    json_decref(preview.menu);
+    json_decref(preview.dialog);
     memset(&preview,0,sizeof preview);
 }
 static void previewFail(const char *reason){
     preview.error=reason;preview.dirty=true;preview.ready=false;
+    preview.down=false;json_decref(preview.menu);preview.menu=NULL;
 }
+#include "browser-stream.h"
 #ifdef T3DS_SIM
 #include "sim/preview-fixtures.h"
 #else
@@ -52,7 +66,8 @@ static bool previewSize(PreviewScale *s,unsigned w,unsigned h){
     s->width=w;s->height=h;s->y=0;
     s->w=w*240>h*400?400:w*240/h;
     s->h=w*240>h*400?h*400/w:240;
-    memset(preview.pixels,0,sizeof preview.pixels);
+    if((int)s->w!=preview.fw||(int)s->h!=preview.fh)memset(preview.pixels,0,sizeof preview.pixels);
+    preview.fw=s->w;preview.fh=s->h;
     return s->w&&s->h;
 }
 static void previewRow(PreviewScale *s,unsigned line){
@@ -138,6 +153,15 @@ static ssize_t previewRead(wslay_event_context_ptr ctx,uint8_t *p,size_t n,int f
 }
 static void previewMessage(wslay_event_context_ptr ctx,const struct wslay_event_on_msg_recv_arg *m,void *arg){
     (void)arg;
+    if(preview.error)return;
+    if(m->opcode==WSLAY_TEXT_FRAME){
+        if(m->msg_length<=65536){
+            json_t *data=json_loadb((const char*)m->msg,m->msg_length,0,NULL);
+            if(data)browserPacket(data);
+            json_decref(data);
+        }
+        return;
+    }
     if(m->opcode==WSLAY_CONNECTION_CLOSE){previewFail("Browser stream closed");return;}
     if(m->opcode!=WSLAY_BINARY_FRAME||preview.error)return;
     /* Empty binary latency probes also require an acknowledgement. */
@@ -153,7 +177,7 @@ static void previewMessage(wslay_event_context_ptr ctx,const struct wslay_event_
 }
 static bool previewEncode(char *out,const char *id){
     static const char hex[]="0123456789ABCDEF";
-    if(!id||!*id||strlen(id)>256)return false;
+    if(!id||!*id||strlen(id)>=THREAD_CAP)return false;
     for(const unsigned char *p=(const unsigned char*)id;*p;p++){
         unsigned c=*p;
         if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||strchr("-_.~",c))*out++=c;
@@ -272,9 +296,10 @@ static bool previewPump(void){
 #endif
 /* Browser takes threadId, tabId. Device takes hostId, deviceId, platform.
    Pass NULL as platform for a browser. Call only for an explicit viewer open. */
-static void previewStart(const char *owner,const char *id,const char *platform){
+static void previewStart(const char *owner,const char *id,const char *platform,bool interactive){
     previewStop();
     preview.host=current;preview.active=preview.dirty=true;preview.device=platform!=NULL;
+    preview.interactive=interactive&&!preview.device;
     if(!owner||!*owner||!id||!*id){previewFail("Missing preview ID");return;}
     if(platform&&strcmp(platform,"ios")&&strcmp(platform,"android")){
         previewFail("Unsupported device");return;
@@ -282,24 +307,26 @@ static void previewStart(const char *owner,const char *id,const char *platform){
 #ifdef T3DS_SIM
     previewFixture();
 #else
-    char a[769],b[769];
+    char a[3*THREAD_CAP],b[3*THREAD_CAP];
     if(!previewEncode(a,owner)||!previewEncode(b,id)){previewFail("Invalid preview ID");return;}
     if(!liveKeys[current][0]){previewFail("Add live.cfg to use previews");return;}
     if(platform)snprintf(preview.path,sizeof preview.path,
         "/api/device-hub/vendor/%s/api/screenshot?hostId=%s&device=%s",
         !strcmp(platform,"ios")?"serve-sim":"serve-emu",a,b);
     else snprintf(preview.path,sizeof preview.path,
-        "/api/preview-stream/ws?threadId=%s&tabId=%s&maxWidth=400&maxHeight=240&quality=75",a,b);
+        "/api/preview-stream/ws?threadId=%s&tabId=%s&maxWidth=400&maxHeight=240&quality=83&interactive=%s",
+        a,b,preview.interactive?"true":"false");
 #endif
 }
 static bool previewTick(void){
     if(!preview.active)return false;
     if(current!=preview.host){previewStop();return true;}
-#ifndef T3DS_SIM
-    if(!preview.error){
-        if(!previewPump()&&!preview.error)previewFail("Preview connection failed");
-        if(preview.error)previewRelease();
+    if(preview.hintUntil&&osGetTime()>preview.hintUntil){
+        preview.hintUntil=0;preview.hint[0]=0;preview.dirty=true;
     }
+#ifndef T3DS_SIM
+    if(!preview.error&&!previewPump()&&!preview.error)previewFail("Preview connection failed");
+    if(preview.error&&preview.conn)previewRelease();
 #endif
     bool dirty=preview.dirty;preview.dirty=false;return dirty;
 }

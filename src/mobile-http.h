@@ -45,7 +45,7 @@ static json_t *mobileHttp(const Host *h,const char *bearer,const char *form,int 
         "Content-Type: application/x-www-form-urlencoded\r\nAccept: application/json\r\n"
         "Connection: close\r\nContent-Length: %u\r\n\r\n",h->ip,h->port,(unsigned)strlen(form)):
         snprintf(header,sizeof header,
-        "GET /api/orchestration/shell?compactShell=1 HTTP/1.1\r\nHost: %s:%u\r\n"
+        "GET /api/orchestration/shell?compactShell=1&omitIdleSubagents=1 HTTP/1.1\r\nHost: %s:%u\r\n"
         "Authorization: Bearer %s\r\nx-t3-orchestration-protocol: 2\r\nAccept-Encoding: gzip\r\n"
         "User-Agent: T3DS\r\nConnection: close\r\n\r\n",h->ip,h->port,bearer);
     ts3ds_conn *c=NULL;

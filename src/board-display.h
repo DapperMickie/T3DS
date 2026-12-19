@@ -5,17 +5,11 @@ static u16 ticketColor(json_t *v){
     if(!strcmp(s,"closed"))return issues()?ACCENT:RED;
     return TEAL;
 }
-static void ticketIcon(int x,int y,u16 col,u16 bg){
-    if(issues()){
-        dot(&bottom,x,y,7,col);dot(&bottom,x,y,5,bg);dot(&bottom,x,y,2,col);
-    }else{
-        box(&bottom,x-5,y-5,2,11,0,col);box(&bottom,x+4,y-4,2,10,0,col);
-        box(&bottom,x,y-5,5,2,0,col);chevron(&bottom,x+1,y-4,2,col);
-        for(int j=0;j<3;j++){
-            int cx=x+(j==2?5:-4),cy=y+(j==0?-5:5);
-            dot(&bottom,cx,cy,3,col);dot(&bottom,cx,cy,1,bg);
-        }
-    }
+static int ticketIcon(json_t *v){
+    if(issues())return !strcmp(str(GET(v,"state"),"category"),"closed")?IC_CIRCLE_CHECK:IC_CIRCLE_DOT;
+    if(!strcmp(str(v,"state"),"merged"))return IC_GIT_MERGE;
+    if(!strcmp(str(v,"state"),"closed"))return IC_GIT_PULL_REQUEST_CLOSED;
+    return IS(v,"isDraft")?IC_GIT_PULL_REQUEST_DRAFT:IC_GIT_PULL_REQUEST;
 }
 static void drawTicketRow(int i,int y,int h){
     bool selected=i==sel;
@@ -24,9 +18,10 @@ static void drawTicketRow(int i,int y,int h){
     if(rowv[i].kind==R_NEXT){
         text(&bottom,32,MID(y,h,BODY),waiting()?"Loading more...":"Load more",BODY,ACCENT,262);return;
     }
-    json_t *v=ticketAt(i);char label[180];
-    ticketIcon(22,y+h/2,ticketColor(v),fill);
-    text(&bottom,39,y+4,str(v,"title"),BODY,selected?INK:SOFT,258);
+    json_t *v=ticketAt(i);char label[256];
+    icon(&bottom,22,y+h/2,ticketIcon(v),20,ticketColor(v));
+    expandEmoji(label,sizeof label,str(v,"title"));
+    text(&bottom,39,y+4,label,BODY,selected?INK:SOFT,258);
     itemLabel(label,sizeof label,v);
     text(&bottom,39,y+23,label,SMALL,selected?SOFT:MUTED,230);
     if(!issues()){
@@ -48,12 +43,14 @@ static void ticketPreview(json_t *v){
     box(&top,385-w,48,w,21,10,PANEL);
     centered(&top,385-w,48,w,21,state,SMALL,ticketColor(v));
     text(&top,15,51,label,BODY,ACCENT,358-w);
-    COPY(label,str(v,"title"));
+    expandEmoji(label,sizeof label,str(v,"title"));
     size_t cut=0,space=0,n=strlen(label);
-    for(int width=0;cut<n;cut++){
-        width+=glyph(LARGE,(unsigned char)label[cut])->adv;
+    for(int width=0;cut<n;){
+        TextUnit unit=textUnit(label+cut,LARGE);
+        width+=unit.advance;
         if(width>368*16)break;
         if(label[cut]==' ')space=cut;
+        cut+=unit.bytes;
     }
     int y=104;
     if(cut<n&&cut){
@@ -130,8 +127,10 @@ static void drawBoardControls(void){
     centered(&bottom,26,45,73,28,name,BODY,INK);
     box(&bottom,123,45,71,28,8,PANEL);
     bool filtered=json_object_size(ticketFilter())>3||filterWho();
-    centered(&bottom,123,45,71,28,filtered?"Filtered":"Filters",BODY,filtered?ACCENT:SOFT);
-    box(&bottom,200,45,72,28,8,PANEL);centered(&bottom,200,45,72,28,"Search",BODY,SOFT);
+    icon(&bottom,136,59,IC_FILTER,16,filtered?ACCENT:SOFT);
+    centered(&bottom,144,45,48,28,filtered?"On":"Filters",SMALL,filtered?ACCENT:SOFT);
+    box(&bottom,200,45,72,28,8,PANEL);icon(&bottom,213,59,IC_SEARCH,16,SOFT);
+    centered(&bottom,222,45,47,28,"Search",SMALL,SOFT);
     box(&bottom,278,45,34,28,8,SELECTED);plus(&bottom,295,59,ACCENT);
     rule(&bottom,216);buttonHint(&bottom,12,228,"A","Open",92);
     buttonHint(&bottom,114,228,"X","Filters",100);

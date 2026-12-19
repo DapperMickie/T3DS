@@ -1,8 +1,6 @@
 /* Shared primitives for the 400 x 240 and 320 x 240 screens. */
 #define TEAL RGB(79,213,181)
 #define SELECTED RGB(41,43,65)
-static int minInt(int a,int b){return a<b?a:b;}
-static int maxInt(int a,int b){return a>b?a:b;}
 static void centered(PrintConsole *c,int x,int y,int w,int h,const char *s,int size,u16 color){
     text(c,x+(w-minInt(w,textW(s,size)))/2,MID(y,h,size),s,size,color,w);
 }
@@ -32,7 +30,9 @@ static void avatar(PrintConsole *c,int x,int y,int w,const char *name){
     static const u16 tones[]={ACCENT,TEAL,RGB(251,156,98),RGB(239,135,191),RGB(91,196,253),RGB(250,204,82)};
     unsigned hash=0;for(const char *s=name;*s;s++)hash=hash*31+(unsigned char)*s;
     box(c,x,y,w,w,w/3,tones[hash%6]);
-    char letter[]={*name>='a'&&*name<='z'?*name-32:*name?*name:'?',0};
+    char letter[48]="?";
+    if(*name)copyn(letter,sizeof letter,name,textUnit(name,BODY).bytes);
+    if(letter[0]>='a'&&letter[0]<='z')letter[0]-=32;
     centered(c,x,y,w,w,letter,w>29?LARGE:BODY,BG);
 }
 static void scrollBar(PrintConsole *c,int y,int h,int pos,int total){
@@ -47,11 +47,26 @@ static void drawLog(Log *log){
     for(int i=first;i<last;i++){
         int y=CHAT_TOP+(i-first)*CHAT_LH;
         const char *s=log->text[i];
+        if(log->kind[i]==ACTIVITY){
+            if(workCount){
+                const Activity *a=&work[workCount-1];
+                static const int ids[]={IC_TERMINAL2,IC_PENCIL,IC_SEARCH,IC_WORLD,IC_LIST_NUMBERS,IC_ROBOT,IC_CODE};
+                icon(&top,22,y+8,ids[a->kind],16,MUTED);
+                int x=38;
+                if(a->kind==ACT_COMMAND||a->kind==ACT_TOOL)x=text(&top,x,y,"Running",BODY,MUTED,90)+4;
+                text(&top,x,y,a->label,BODY,SOFT,354-x);
+                if(workCount>1){
+                    char count[16];snprintf(count,sizeof count,"+%d",workCount-1);
+                    rightText(&top,383,y+1,count,SMALL,MUTED,25);
+                }
+            }
+            continue;
+        }
         if(log->kind[i]==USER_NAME){
             rightText(&top,386,y,"You",SMALL,MUTED,90);continue;
         }
         if(log->kind[i]==AGENT_NAME){
-            dot(&top,18,y+7,3,ACCENT);text(&top,28,y,"T3 Code",SMALL,ACCENT,88);continue;
+            dot(&top,18,y+7,3,ACCENT);text(&top,28,y,s,SMALL,ACCENT,100);continue;
         }
         if(log->kind[i]==USER_LINE){
             if(i==first||log->kind[i-1]!=USER_LINE){
@@ -71,7 +86,7 @@ static void drawLog(Log *log){
                       log->kind[i]==FADED?MUTED:log->kind[i]==EMPHASIS?ACCENT:SOFT;
             text(&top,14,y,s,BODY,color,CHAT_W);continue;
         }
-        bool heading=!detail&&*s=='#';
+        bool heading=!detail&&*s=='#'&&s[strspn(s,"#")]==' ';
         if(heading){while(*s=='#')s++;while(*s==' ')s++;}
         char buf[128];int n=0;
         for(;*s&&n<127;s++){
@@ -89,8 +104,9 @@ static void drawLog(Log *log){
     }
 }
 static void drawConversation(void){
-    bool offline=liveKeys[current][0]&&!ws;
-    const char *caption=offline?"Y reconnects":pendingCount()?"Needs you":statusLabel(state);
+    bool offline=liveKeys[current][0]&&(!ws||!*feed.request);
+    const char *caption=feed.retryAt?"Reconnecting":offline?"Y reconnects":pendingCount()?"Needs you":
+        feed.needSnapshot||(ws&&!feed.haveSnapshot)?"Syncing":feed.writing?"Writing":statusLabel(state);
     int w=minInt(118,textW(caption,SMALL)+28);
     if(*caption){
         box(&top,388-w,9,w,23,11,PANEL);
@@ -100,7 +116,8 @@ static void drawConversation(void){
     }else w=0;
     text(&top,14,2,title,LARGE,INK,364-w);
     char sub[136];snprintf(sub,sizeof sub,"%s  /  %s",projectTitle,hosts[current].name);
-    text(&top,14,23,sub,SMALL,MUTED,364-w);rule(&top,40);
+    bool newText=feed.unread&&chat.first<lastLine(&chat);
+    text(&top,14,23,newText?"New messages   /   Tap the down arrow":sub,SMALL,newText?ACCENT:MUTED,364-w);rule(&top,40);
     if(chat.length)drawLog(&chat);
     else{
         const char *msg=received?"No messages yet":offline||*status?"Conversation unavailable":"Opening conversation...";
@@ -149,12 +166,14 @@ static void drawPreview(void){
             rightText(&top,384,164,sub,BODY,MUTED,122);
         }
     }else if(tab==STATUS_TAB){
-        const char *name=r.kind==R_GROUP?sections[r.t]:r.t?"Older threads":"Newer threads";
+        const char *name=r.kind==R_GROUP?sections[r.t]:r.t>=2?sections[r.t-2]:r.t?"Older threads":"Newer threads";
         text(&top,16,54,name,HERO,INK,364);
-        snprintf(sub,sizeof sub,"Across %d recent %s on this page",total,total==1?"thread":"threads");
+        int all=0;for(int g=0;g<4;g++)all+=groupCount[g];
+        if(r.kind==R_PAGE&&r.t>=2)snprintf(sub,sizeof sub,"Press A to show more threads");
+        else if(sectionPages)snprintf(sub,sizeof sub,"%d %s on %s",all,all==1?"thread":"threads",hosts[current].name);
+        else snprintf(sub,sizeof sub,"Across %d recent %s on this page",total,total==1?"thread":"threads");
         text(&top,16,95,sub,BODY,MUTED,367);
-        int n[4]={0};for(int i=0;i<total;i++)n[inbox[i].group]++;
-        countStrip(n,sections);
+        countStrip(groupCount,sections);
     }else if(r.kind==R_PROJMORE){
         centered(&top,8,98,384,30,"Press A to load more projects",LARGE,INK);
     }else{
@@ -273,28 +292,22 @@ static void drawTop(void){
     else if(view==CHAT)drawConversation();
     else drawPreview();
 }
-static void gear(int x,int y,u16 col,u16 bg){
-    for(int i=0;i<8;i++){
-        int dx=(int)roundf(7*cosf(i*.785398f)),dy=(int)roundf(7*sinf(i*.785398f));
-        dot(&bottom,x+dx,y+dy,2,col);
-    }
-    dot(&bottom,x,y,7,col);dot(&bottom,x,y,5,bg);dot(&bottom,x,y,3,col);
-    dot(&bottom,x,y,1,bg);
-}
-static void moreIcon(int x,int cy,u16 col){
-    for(int i=-1;i<=1;i++)dot(&bottom,x+i*6,cy,2,col);
-}
+#include "row-icons.h"
+static void moreIcon(int x,int cy,u16 col){icon(&bottom,x,cy,IC_DOTS,20,col);}
 static void toolbar(void){
+    static const int ids[]={IC_FOLDER,IC_MESSAGE,IC_CHART_BAR,IC_GIT_PULL_REQUEST,IC_CIRCLE_DOT};
     for(int j=0;j<TAB_COUNT;j++){
         bool active=(view!=OVERLAY||(onPage()&&!environmentPage(currentPage()))||panel==FIND)&&tab==j;
         int x=tabX[j],w=tabX[j+1]-x;
-        if(active)box(&bottom,x,5,w-1,30,8,RAISED);
-        centered(&bottom,x+1,5,w-3,30,tabName[j],SMALL,active?INK:MUTED);
+        if(active)box(&bottom,x,2,w-1,35,8,SELECTED);
+        icon(&bottom,x+w/2,12,ids[j],16,active?ACCENT:SOFT);
+        centered(&bottom,x,20,w-1,16,tabName[j],SMALL,active?INK:MUTED);
     }
     bool settings=view==OVERLAY&&(!onPage()||environmentPage(currentPage()))&&panel!=FIND;
     if(settings)box(&bottom,252,5,32,30,9,RAISED);
-    gear(268,20,settings?INK:SOFT,settings?RAISED:DRAWER);
-    refreshIcon(&bottom,303,20,(usageOpen()&&busy())||waiting()?ACCENT:SOFT);
+    icon(&bottom,268,20,IC_SETTINGS,20,settings?ACCENT:SOFT);
+    refreshIcon(&bottom,303,20,tab<=STATUS_TAB&&sidebarStale()?AMBER:
+                (usageOpen()&&busy())||waiting()?ACCENT:SOFT);
     rule(&bottom,39);
 }
 static void drawRow(int i,int y,int h){
@@ -329,15 +342,22 @@ static void drawRow(int i,int y,int h){
         break;
     }
     case R_GROUP:{
-        int n=0;for(int j=0;j<total;j++)n+=inbox[j].group==r.t;
-        int x=text(&bottom,15,MID(y,h,BODY),sections[r.t],BODY,INK,185)+10;
+        int n=groupCount[r.t];
+        static const int ids[]={IC_MESSAGE,IC_CLOCK,IC_MOON,IC_CIRCLE_CHECK};
+        icon(&bottom,23,y+h/2,ids[r.t],16,r.t==1?ACCENT:SOFT);
+        int x=text(&bottom,39,MID(y,h,BODY),sections[r.t],BODY,INK,185)+10;
         char num[12];snprintf(num,sizeof num,"%d",n);
-        box(&bottom,x,y+6,25,18,8,focus?RAISED:PANEL);
-        centered(&bottom,x,y+6,25,18,num,SMALL,SOFT);
+        int width=maxInt(25,textW(num,SMALL)+12);
+        box(&bottom,x,y+6,width,18,8,focus?RAISED:PANEL);
+        centered(&bottom,x,y+6,width,18,num,SMALL,SOFT);
         chevron(&bottom,296,y+h/2,folded[r.t]?0:1,MUTED);break;
     }
     case R_PAGE:
-        text(&bottom,18,MID(y,h,BODY),r.t?"Older threads":"Newer threads",BODY,ACCENT,280);break;
+        if(r.t>=2){
+            chevron(&bottom,23,y+h/2,1,ACCENT);
+            text(&bottom,39,MID(y,h,BODY),"Show more",BODY,ACCENT,246);
+        }else text(&bottom,18,MID(y,h,BODY),r.t?"Older threads":"Newer threads",BODY,ACCENT,280);
+        break;
     case R_MORE:case R_PROJMORE:
         chevron(&bottom,r.kind==R_MORE?43:24,y+h/2,1,ACCENT);
         text(&bottom,r.kind==R_MORE?56:38,MID(y,h,BODY),r.kind==R_MORE?"Show more":"More projects",BODY,ACCENT,246);break;
@@ -355,23 +375,30 @@ static void drawRow(int i,int y,int h){
         Option *o=&options[r.t];
         int w=minInt(118,textW(o->value,SMALL));
         bool write=currentPage()->kind==CONFIRM&&r.t==1;
-        text(&bottom,17,*o->sub?y+3:MID(y,h,BODY),o->label,BODY,write?AMBER:focus?INK:SOFT,271-w);
-        if(*o->sub)text(&bottom,17,y+21,o->sub,SMALL,MUTED,285);
+        int id=rowIcon(currentPage()->kind,o->code);
+        int left=id<0?17:41;
+        if(id>=0)icon(&bottom,24,y+h/2,id,16,focus?ACCENT:MUTED);
+        text(&bottom,left,*o->sub?y+3:MID(y,h,BODY),o->label,BODY,write?AMBER:focus?INK:SOFT,288-w-left);
+        if(*o->sub)text(&bottom,left,y+21,o->sub,SMALL,MUTED,302-left);
         if(w)rightText(&bottom,302,*o->sub?y+5:MID(y,h,SMALL),o->value,SMALL,ACCENT,118);
         else chevron(&bottom,296,y+h/2,0,MUTED);
         break;
     }
     case R_MENU:{
         const char *name[]={"","","Environments","Start tab","Usage range","Limits","Progress messages","Advanced"};
-        text(&bottom,18,MID(y,h,BODY),name[r.t],BODY,INK,159);
+        static const int ids[]={-1,-1,IC_SERVER,IC_FOLDER,IC_CALENDAR_CLOCK,IC_CHART_BAR,IC_MESSAGE_DOTS,IC_ADJUSTMENTS_HORIZONTAL};
+        icon(&bottom,24,y+h/2,ids[r.t],16,focus?ACCENT:MUTED);
+        text(&bottom,41,MID(y,h,BODY),name[r.t],BODY,INK,140);
         rightText(&bottom,279,MID(y,h,BODY),prefValue(r.t),BODY,MUTED,106);
         chevron(&bottom,295,y+h/2,0,MUTED);break;
     }
     case R_ADD_HOST:
-        text(&bottom,20,MID(y,h,BODY),"+   Add environment",BODY,ACCENT,255);
+        icon(&bottom,24,y+h/2,IC_PLUS,16,ACCENT);
+        text(&bottom,41,MID(y,h,BODY),"Add environment",BODY,ACCENT,255);
         break;
     case R_HOST:
-        text(&bottom,20,MID(y,h,BODY),hosts[r.t].name,BODY,INK,175);
+        icon(&bottom,25,y+h/2,IC_DEVICE_DESKTOP,16,opened?ACCENT:MUTED);
+        text(&bottom,41,MID(y,h,BODY),hosts[r.t].name,BODY,INK,158);
         if(r.t==current)rightText(&bottom,252,MID(y,h,SMALL),"Current",SMALL,TEAL,74);
         moreIcon(289,y+h/2,MUTED);
         break;
@@ -400,31 +427,34 @@ static void drawList(void){
 }
 static void composer(void){
     bool run=working(state),armed=stopArmed>osGetTime();
-    int x=run?50:8;
+    bool scrolled=chat.first<lastLine(&chat);
+    int x=run?50:8,right=scrolled?162:202;
     rule(&bottom,196);
     if(run){
         box(&bottom,8,201,34,34,17,armed?RED:PANEL);
-        box(&bottom,20,213,10,10,2,armed?BG:RED);
+        icon(&bottom,25,218,IC_PLAYER_STOP_FILLED,16,armed?BG:RED);
     }
-    box(&bottom,x,201,202-x,34,16,PANEL);
-    if(armed)centered(&bottom,x+4,201,194-x,34,"Tap stop again",BODY,INK);
+    if(scrolled){
+        box(&bottom,167,201,35,34,16,feed.unread?ACCENT:RAISED);
+        icon(&bottom,184,218,IC_ARROW_DOWN,20,feed.unread?BG:INK);
+    }
+    box(&bottom,x,201,right-x,34,16,PANEL);
+    if(armed)centered(&bottom,x+4,201,right-8-x,34,"Tap stop again",SMALL,INK);
     else{
         bool create=newProjectAction();
         box(&bottom,x+9,210,17,17,6,RAISED);
         centered(&bottom,x+9,210,17,17,"X",SMALL,INK);
-        text(&bottom,x+33,202,create?"New thread":"Reply",SMALL,INK,160-x);
-        text(&bottom,x+33,217,create?projs[rowv[sel].p].title:title,SMALL,MUTED,160-x);
+        text(&bottom,x+33,202,create?"New thread":"Reply",SMALL,INK,right-x-42);
+        text(&bottom,x+33,217,create?projs[rowv[sel].p].title:title,SMALL,MUTED,right-x-42);
     }
     if(pendingCount()){
         box(&bottom,208,201,36,34,15,AMBER);
-        centered(&bottom,208,201,36,34,"!",LARGE,BG);
+        icon(&bottom,226,218,IC_SHIELD_QUESTION,20,BG);
     }else{
         box(&bottom,208,201,36,34,15,PANEL);moreIcon(226,218,INK);
     }
     box(&bottom,250,201,62,34,16,SELECTED);
-    box(&bottom,260,210,7,12,3,ACCENT);
-    box(&bottom,258,218,2,5,1,ACCENT);box(&bottom,267,218,2,5,1,ACCENT);
-    box(&bottom,259,222,9,2,1,ACCENT);box(&bottom,262,223,2,4,0,ACCENT);
+    icon(&bottom,264,218,IC_MICROPHONE,20,ACCENT);
     text(&bottom,276,MID(201,34,BODY),"Mic",BODY,INK,31);
 }
 static void drawBottom(void){
@@ -475,10 +505,11 @@ static void drawBottom(void){
         centered(&bottom,15,sy,290,28,status,SMALL,INK);
     }
 }
+#include "browser-controls.h"
 #include "preview-draw.h"
 static void draw(void){
     if(preview.active)previewDraw();else drawTop();
-    drawBottom();
+    if(preview.active&&!preview.device)browserPanel();else drawBottom();
 }
 #ifndef T3DS_SIM
 static void showPending(const char *message,bool canCancel){

@@ -1,8 +1,13 @@
-static char liveKeys[8][1025];
+static bool receiveSidebar(json_t *root);
+static bool sidebarActive(void);
+static bool sidebarRetained(void);
+static void sidebarClosed(void);
+static void sidebarRetry(void);
 static json_t *messages;
 static bool changed,broken;
-static u64 pingAt;
+static u64 pingAt,heartbeatDeadline;
 static void receiveMessage(json_t *root);
+static void subscribeThread(bool first);
 #ifdef T3DS_SIM
 #include "sim/server.h"
 #else
@@ -11,7 +16,8 @@ static void receiveMessage(json_t *root);
 #include "usage.h"
 #include "remote.h"
 #include "preview-stream.h"
-static bool showProgress;
+enum { PROGRESS_HIDDEN,PROGRESS_ALL,PROGRESS_LIVE };
+static int showProgress=PROGRESS_LIVE;
 static json_t *conversationInfo,*requirements,*runPlan,*historyCursor;
 static int pendingCount(void){
     int n=0;size_t i;json_t *req;
@@ -37,92 +43,122 @@ static void clearConversationInfo(void){
     json_decref(runPlan);runPlan=NULL;
     json_decref(historyCursor);historyCursor=NULL;
 }
+#include "activity.h"
+#include "conversation.h"
+static void detachConversation(void){
+    clearActivity();
+    if(ws&&*feed.request){
+        char b[80];snprintf(b,sizeof b,"{\"_tag\":\"Interrupt\",\"requestId\":\"%s\"}",feed.request);
+        enqueue(b);
+    }
+    memset(&feed,0,sizeof feed);
+    clearConversationInfo();changed=false;
+    if(messages)json_object_clear(messages);
+}
 static void disconnectLive(void){
-    if(preview.active)previewStop();
+    clearActivity();
+    heartbeatDeadline=0;
+    sidebarClosed();
+    memset(&feed,0,sizeof feed);
     if(waiting())remoteError(saving()?"Save not confirmed. Check before retrying":"Connection lost. Press Y to retry");
     detachTerminal();stopQuery();closeSocket();clearConversationInfo();
     changed=false;
     json_decref(messages);messages=NULL;
 }
-static void updateMessage(json_t *item){
-    const char *type=str(item,"type"),*id=str(item,"id");
-    bool user=!strcmp(type,"user_message");
-    if(!*id || (!user && (strcmp(type,"assistant_message"))))return;
-    if(user && !strcmp(str(item,"createdBy"),"system"))return;
-    json_object_set_new(messages,id,json_pack("{s:b,s:s,s:b}","user",user,"text",str(item,"text"),"progress",!strcmp(str(item,"phase"),"commentary")));
-    if(json_object_size(messages)>64)json_object_del(messages,json_object_iter_key(json_object_iter(messages)));
-    changed=true;
+static bool visibleMessage(json_t *m,json_t *last){
+    if(!json_is_true(GET(m,"progress")))return true;
+    if(showProgress==PROGRESS_ALL)return true;
+    return showProgress==PROGRESS_LIVE&&m==last&&working(state)&&
+           (json_is_true(GET(m,"streaming"))||*str(m,"runId"));
 }
-static void receiveMessage(json_t *root){
-    if(strcmp(str(root,"requestId"),"1")){receiveUsage(root);receiveRemote(root);return;}
-    if(!strcmp(str(root,"_tag"),"Exit"))broken=true;
-    size_t i,j;json_t *part,*item;
-    json_array_foreach(GET(root,"values"),i,part){
-        json_t *projection=GET(part,"projection"),*event=GET(part,"event");
-        if(projection){
-            json_object_clear(messages);received=true;
-            clearConversationInfo();
-            conversationInfo=json_incref(GET(projection,"thread"));
-            requirements=json_incref(GET(projection,"runtimeRequests"));
-            historyCursor=json_incref(GET(part,"historyCursor"));
-            json_t *runs=GET(projection,"runs"),*plans=GET(projection,"plans");
-            if(json_array_size(plans))runPlan=json_incref(json_array_get(plans,json_array_size(plans)-1));
-            const char *runState=str(conversationInfo,"status");
-            if(!*runState&&json_array_size(runs))runState=str(json_array_get(runs,json_array_size(runs)-1),"status");
-            if(*runState)COPY(state,runState);
-            /* A bounded snapshot may consist entirely of work items. Pull
-               earlier user messages and the last reply of each completed
-               run from its message table, excluding already mapped rows. */
-            json_t *visible=GET(projection,"turnItems"),*prior=GET(projection,"messages");
-            json_t *mapped=json_object(),*last=json_object();
-            json_array_foreach(visible,j,item)if(*str(item,"messageId"))
-                json_object_set_new(mapped,str(item,"messageId"),json_true());
-            json_array_foreach(prior,j,item)if(!strcmp(str(item,"role"),"assistant"))
-                json_object_set(last,str(item,"runId"),item);
-            json_array_foreach(prior,j,item){
-                if(GET(mapped,str(item,"id"))||!strcmp(str(item,"createdBy"),"system"))continue;
-                bool user=!strcmp(str(item,"role"),"user");
-                if(!user){
-                    if(GET(last,str(item,"runId"))!=item)continue;
-                    bool finished=false;size_t k;json_t *run;
-                    json_array_foreach(runs,k,run)if(!strcmp(str(run,"id"),str(item,"runId"))&&
-                       !strcmp(str(run,"status"),"completed"))finished=true;
-                    if(!finished)continue;
-                }
-                json_t *m=json_pack("{s:s,s:s,s:s}","type",user?"user_message":"assistant_message",
-                                    "id",str(item,"id"),"text",str(item,"text"));
-                updateMessage(m);json_decref(m);
-            }
-            json_decref(mapped);json_decref(last);
-            json_array_foreach(GET(projection,"turnItems"),j,item)updateMessage(item);
-            changed=true;
-        }else if(!strcmp(str(event,"type"),"turn-item.updated"))updateMessage(GET(event,"payload"));
-        else if(!strcmp(str(event,"type"),"runtime-request.updated"))updateRequirement(GET(event,"payload"));
-        else if(!strcmp(str(event,"type"),"plan.updated")){
-            json_decref(runPlan);runPlan=json_incref(GET(event,"payload"));changed=true;
-        }else if(!strcmp(str(event,"type"),"run.updated")){
-            COPY(state,str(GET(event,"payload"),"status"));changed=true;
+static void formatMessage(json_t *m){
+    int files=(int)json_integer_value(GET(m,"files"));
+    const char *body=str(m,"text");
+    bool user=json_is_true(GET(m,"user"));
+    bool progress=json_is_true(GET(m,"progress"));
+    bool stream=json_is_true(GET(m,"streaming"))&&!user;
+    if(feed.tail==m)memset(feed.wrap,0,sizeof feed.wrap);
+    if(!*body&&!files&&!stream)return;
+    if(chat.length)addText(&chat,"\n",PLAIN);
+    addText(&chat,user?"You":progress?"Progress":"T3 Code",user?USER_NAME:AGENT_NAME);
+    if(*body&&!user&&!files&&m==feed.tail)wrapFrom(&chat,body,PLAIN,CHAT_W,0,feed.wrap);
+    else if(*body)addText(&chat,body,user?USER_LINE:PLAIN);
+    else if(stream)addText(&chat,"...",FADED);
+    if(files){
+        char b[40];snprintf(b,sizeof b,"%d attachment%s",files,files==1?"":"s");addText(&chat,b,FADED);
+    }
+}
+static void layoutMessages(void){
+    int first=chat.first,oldEnd=lastLine(&chat);
+    bool follow=first==oldEnd;
+    const char *id;json_t *m,*last=NULL;
+    json_object_foreach(messages,id,m){(void)id;last=m;}
+    logDropped=0;
+    feed.writing=feed.haveSnapshot&&last&&visibleMessage(last,last)&&json_is_true(GET(last,"streaming"));
+    if(last&&feed.tail==last&&feed.wrap[0].line>0&&feed.wrap[1].line<chat.length&&visibleMessage(last,last)){
+        /* Reflow the last two lines. A new character can extend the final
+           word, complete an emoji sequence or move a break back a line. */
+        chat.length=feed.wrap[0].line;
+        wrapFrom(&chat,str(last,"text"),PLAIN,CHAT_W,feed.wrap[0].offset,feed.wrap);
+    }else if(last&&feed.tail==last&&feed.tailLine<=chat.length){
+        /* Only the newest reply changed. Keep the rest of the wrapped log. */
+        chat.length=feed.tailLine;
+        if(visibleMessage(last,last))formatMessage(last);
+    }else{
+        chat.length=0;
+        memset(feed.wrap,0,sizeof feed.wrap);
+        json_object_foreach(messages,id,m){
+            if(m==last){feed.tail=m;feed.tailLine=chat.length;}
+            if(visibleMessage(m,last))formatMessage(m);
         }
     }
-    if(!strcmp(str(root,"_tag"),"Chunk"))enqueue("{\"_tag\":\"Ack\",\"requestId\":\"1\"}");
+    if(workCount&&working(state)&&!feed.writing)addText(&chat," ",ACTIVITY);
+    if(logDropped)feed.tail=NULL;
+    feed.unread=!follow&&(feed.unread||oldEnd!=lastLine(&chat)||feed.writing);
+    setFirst(&chat,follow?lastLine(&chat):first);
+}
+static void jumpToLatest(void){
+    setFirst(&chat,lastLine(&chat));feed.unread=false;
+}
+static bool reconnectThread(void){
+    if(!feed.retryAt||osGetTime()<feed.retryAt||!thread[0]||waiting()||busy()||view==PROJECTS||preview.active)return false;
+    feed.retryAt=0;
+    if(openSocket(true)){
+        if(!strncmp(status,"Stream lost",11))status[0]=0;
+    }else{
+        closeSocket();
+        if(++feed.retries<3)feed.retryAt=osGetTime()+5000;
+        else strcpy(status,"Stream lost. Y reconnects");
+    }
+    return true;
 }
 static bool pumpLive(void){
-    if(!ws)return false;
-    if(!*thread&&!busy()&&!waiting()&&!*terminalSubscription){disconnectLive();return false;}
-    if(osGetTime()>pingAt){enqueue("{\"_tag\":\"Ping\"}");pingAt=osGetTime()+15000;}
-    if(!serviceSocket()){
+    if(!ws)return reconnectThread();
+    if(!*thread&&!busy()&&!waiting()&&!*terminalSubscription&&!sidebarRetained()){disconnectLive();return false;}
+    u64 now=osGetTime();
+    if(now>=pingAt){
+        /* A Wi-Fi handover can leave a half-open connection with no close
+           frame. Give two intervals for a Pong or other application data. */
+        if(!heartbeatDeadline)heartbeatDeadline=now+30000;
+        enqueue("{\"_tag\":\"Ping\"}");pingAt=now+15000;
+    }
+    if(!serviceSocket()||(heartbeatDeadline&&osGetTime()>=heartbeatDeadline)){
+        bool retry=*thread&&liveKeys[current][0]&&!saving()&&feed.haveSnapshot;
         if(busy())failQuery("Connection lost. Y retries");
-        disconnectLive();if(*thread)strcpy(status,"Stream lost. Y reconnects");return true;
+        bool shell=sidebarActive();
+        disconnectLive();
+        if(shell)sidebarRetry();
+        if(retry){feed.retryAt=osGetTime()+1800;strcpy(status,"Stream lost. Reconnecting...");}
+        else if(*thread)strcpy(status,"Stream lost. Y reconnects");
+        return true;
+    }
+    if(*feed.request&&((!feed.haveSnapshot&&osGetTime()>=feed.deadline)||(feed.needSnapshot&&feed.fullUpdates))){
+        char cancel[80];
+        snprintf(cancel,sizeof cancel,"{\"_tag\":\"Interrupt\",\"requestId\":\"%s\"}",feed.request);
+        enqueue(cancel);threadUnavailable();
+    }else if(feed.needSnapshot){
+        subscribeThread(false);
     }
     if(!changed)return false;
-    changed=false;
-    bool follow=chat.first==lastLine(&chat);
-    chat.length=0;
-    const char *id;json_t *m;
-    json_object_foreach(messages,id,m){
-        (void)id;if(!showProgress&&json_is_true(GET(m,"progress")))continue;
-        addMessage(json_is_true(GET(m,"user")),str(m,"text"));
-    }
-    setFirst(&chat,follow?lastLine(&chat):chat.first);
-    return true;
+    changed=false;layoutMessages();return true;
 }

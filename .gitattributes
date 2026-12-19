@@ -6,6 +6,9 @@
 *.html text eol=lf
 *.md text eol=lf
 *.png binary
+*.bin binary
+*.S text eol=lf
+*.inc text eol=lf
 *.rsf text eol=lf
 *.json text eol=lf
 Makefile text eol=lf

@@ -62,7 +62,6 @@ static bool openSocket(bool subscribe){
     if(wslay_event_context_client_init(&ws,&callbacks,socket3))return false;
     wslay_event_config_set_max_recv_msg_length(ws,4*1024*1024);
     messages=json_object();broken=false;pingAt=osGetTime()+15000;
-    snprintf(buf,sizeof buf,"{\"_tag\":\"Request\",\"id\":\"1\",\"tag\":\"orchestration.subscribeThread\",\"payload\":{\"threadId\":\"%s\",\"acceptBoundedSnapshot\":true},\"headers\":[]}",thread);
-    if(subscribe)enqueue(buf);
+    if(subscribe)subscribeThread(true);
     return true;
 }

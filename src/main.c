@@ -19,6 +19,7 @@ typedef struct { char name[28], ip[16], key[1025]; unsigned port; bool paired; t
 static Host hosts[8];
 static int count,current;
 static char session[192],status[96];
+static char liveKeys[8][1025];
 static PrintConsole top,bottom;
 #ifndef T3DS_SIM
 static ts3ds *node;
@@ -39,6 +40,8 @@ static bool keepWaiting(void){
 }
 #endif
 #define GET json_object_get
+static int minInt(int a,int b){return a<b?a:b;}
+static int maxInt(int a,int b){return a>b?a:b;}
 static const char *str(json_t *v,const char *k){
     const char *s=json_string_value(GET(v,k)); return s?s:"";
 }
@@ -109,7 +112,7 @@ static json_t *mobileRpc(const char *tool,json_t *args);
 static json_t *callTool(const char *tool,json_t *args){
     status[0]=0;
     if(!session[0]){
-        json_t *init=post("initialize",json_pack("{s:s,s:{},s:{s:s,s:s}}","protocolVersion","2025-06-18","capabilities","clientInfo","name","T3DS","version","0.4"));
+        json_t *init=post("initialize",json_pack("{s:s,s:{},s:{s:s,s:s}}","protocolVersion","2025-06-18","capabilities","clientInfo","name","T3DS","version","0.5.0"));
         if(!init){json_decref(args);return NULL;}
         json_decref(init);
         json_t *ack=post("notifications/initialized",json_object());
@@ -140,7 +143,15 @@ static json_t *rpc(const char *tool,json_t *args){
         find?"Finding threads":!strcmp(tool,"t3_thread_launch")?"Starting thread":
         !strcmp(tool,"t3_thread_send")?"Sending message":!strcmp(tool,"t3_thread_read")?NULL:"Waiting for T3";
     pendingSince=osGetTime();cancelled=pendingVisible=false;
-    json_t *r=hosts[current].paired?mobileRpc(tool,args):callTool(tool,args);
+    json_t *r;
+    if(hosts[current].paired)r=mobileRpc(tool,args);
+    else if((projects||threads)&&liveKeys[current][0]){
+        /* Use the same versioned shell as a paired phone. Older MCP-only
+           environments can keep listing projects if that API is unavailable. */
+        r=mobileRpc(tool,json_incref(args));
+        if(!r&&!cancelled)r=callTool(tool,args);
+        else json_decref(args);
+    }else r=callTool(tool,args);
     pendingLabel=NULL;
     if(cancelled)strcpy(status,"Cancelled");
     return r;
@@ -156,26 +167,7 @@ static char project[128],thread[THREAD_CAP],title[128],state[48],projectTitle[96
 static char entry[2049];
 static json_t *catalog;
 static u64 nextRead;
-/* Copies at most len source bytes for the 3DS fonts: control characters become
-   spaces and common UTF-8 punctuation becomes its ASCII look-alike. */
-static void copyn(char *dst,size_t cap,const char *src,size_t len){
-    const unsigned char *s=(const unsigned char*)src;
-    size_t i=0,o=0;
-    while(i<len && s[i] && o+1<cap){
-        unsigned c=s[i++];
-        const char *alt=NULL;
-        if(c>=0x80){
-            int more=c>=0xf0?3:c>=0xe0?2:c>=0xc0?1:0;
-            unsigned cp=c&(0x3f>>more);
-            while(more-- && i<len && (s[i]&0xc0)==0x80)cp=cp<<6|(s[i++]&0x3f);
-            alt=cp==0x2018||cp==0x2019?"'":cp==0x201c||cp==0x201d?"\"":cp==0x2013||cp==0x2014?"-":
-                cp==0x2026?"...":cp==0x2022||cp==0xb7?"*":cp==0x2192?"->":cp==0xa0?" ":"?";
-        }else if(c<32||c==127)alt=" ";
-        if(!alt){dst[o++]=c;continue;}
-        for(;*alt && o+1<cap;alt++)dst[o++]=*alt;
-    }
-    dst[o]=0;
-}
+#include "utf8.h"
 static void copy(char *dst,size_t cap,const char *src){copyn(dst,cap,src,(size_t)-1);}
 #define COPY(d,s) copy(d,sizeof(d),s)
 
@@ -234,12 +226,39 @@ static void fontInit(void){
     }
 }
 static Glyph *glyph(int size,unsigned ch){
-    if(ch<32||ch>126)ch='?';
-    Glyph *g=&glyphs[size][ch-32];
-    if(g->adv)return g;
+    /* Most titles are ASCII. Keep a small, bounded cache for non-ASCII
+       glyphs found in the console's regional shared font. */
+    static struct { unsigned cp; Glyph value; } extra[4][64];
     if(sheetFlip<0)fontInit();
+    if(ch<32||ch==127)ch=' ';
+    if(ch>=128){
+        if(ch==0x2018||ch==0x2019)ch='\'';
+        else if(ch==0x201c||ch==0x201d)ch='"';
+        else if(ch==0xa0)ch=' ';
+        else if(ch==0x2013||ch==0x2014||ch==0x2212)ch='-';
+        else if(ch==0xfe0f||ch==0xfe0e||ch==0x200d||ch==0x200b){
+            static Glyph invisible;return &invisible;
+        }
+    }
+    Glyph *g;
+    if(ch<127)g=&glyphs[size][ch-32];
+    else{
+        unsigned slot=ch%64;
+        g=&extra[size][slot].value;
+        if(extra[size][slot].cp==ch&&g->adv)return g;
+        int idx=sheetFlip>1?-1:fontGlyphIndexFromCodePoint(sysFont,ch);
+        if(idx<0||idx==sysFont->finf.alterCharIndex||idx==fontGlyphIndexFromCodePoint(sysFont,'?')){
+            if(ch==0x2026)return glyph(size,'.');
+            if(ch==0x2022||ch==0xb7)return glyph(size,'*');
+            if(ch==0x2192)return glyph(size,'>');
+            return glyph(size,'?');
+        }
+        free(g->a);memset(g,0,sizeof *g);extra[size][slot].cp=ch;
+    }
+    if(g->adv)return g;
     int sheet,x0,y0;charWidthInfo_s *cw=NULL;
     if(sheetFlip>1||glyphCell(ch,&sheet,&x0,&y0,&cw)<0){
+        if(ch>126)return glyph(size,'?');
         const ConsoleFont *f=&consoleGetDefault()->font;
         g->w=g->h=8;g->adv=8*16;g->a=malloc(64);
         if(g->a)for(int j=0;j<8;j++){
@@ -274,9 +293,19 @@ static Glyph *glyph(int size,unsigned ch){
     g->adv=adv>0?adv:1;
     return g;
 }
-static int advance(int size,unsigned ch){
-    if(ch>=0x80)return (ch&0xc0)==0x80?0:glyph(size,'?')->adv;
-    return glyph(size,ch)->adv;
+typedef struct { size_t bytes; int emoji,advance; Glyph *glyph; } TextUnit;
+static TextUnit textUnit(const char *s,int size){
+    TextUnit u={1,-1,0,NULL};
+    unsigned cp=(u8)*s;
+    if(cp>=128)cp=utf8Read(s,(size_t)-1,&u.bytes);
+    if(cp>=128||((u8)s[1]>=0xe0&&(cp=='#'||cp=='*'||(cp>='0'&&cp<='9'))))
+        u.emoji=emojiMatch(s,(size_t)-1,&u.bytes);
+    if(u.emoji>=0)u.advance=(fontPx[size]+1)*16;
+    else{
+        u.glyph=glyph(size,cp);
+        u.advance=u.glyph->adv;
+    }
+    return u;
 }
 static int lineH(int size){
     if(sheetFlip<0)fontInit();
@@ -284,7 +313,10 @@ static int lineH(int size){
 }
 static int textW(const char *s,int size){
     int w=0;
-    for(;*s;s++)w+=advance(size,(unsigned char)*s);
+    while(*s&&w<1<<26){
+        TextUnit u=textUnit(s,size);
+        w+=u.advance;s+=u.bytes;
+    }
     return (w+15)/16;
 }
 /* The tool inspector never borrows the conversation's scroll position or
@@ -294,7 +326,7 @@ static int textW(const char *s,int size){
 #define CHAT_VIS ((239-CHAT_TOP)/CHAT_LH)
 #define CHAT_W 368
 #define BUBBLE_W 284
-enum { PLAIN, USER_NAME, AGENT_NAME, USER_LINE, EMPHASIS, FADED, ADDED, REMOVED, CODE_LINE };
+enum { PLAIN, USER_NAME, AGENT_NAME, USER_LINE, EMPHASIS, FADED, ADDED, REMOVED, CODE_LINE, ACTIVITY };
 typedef struct {
     int length,first;
     char text[4096][128];
@@ -302,29 +334,43 @@ typedef struct {
 } Log;
 static Log chat,inspector;
 static bool received;
+static unsigned logDropped;
 static int lastLine(const Log *log){return log->length>CHAT_VIS?log->length-CHAT_VIS:0;}
 static void setFirst(Log *log,int f){
     int m=lastLine(log);
     log->first=f>m?m:f<0?0:f;
 }
-static void wrapLog(Log *log,const char *s,int kind,int width){
+typedef struct {int line;size_t offset;} WrapPoint;
+static void wrapFrom(Log *log,const char *body,int kind,int width,size_t offset,WrapPoint *tail){
+    const char *s=body+offset;
+    if(tail)memset(tail,0,2*sizeof *tail);
     int limit=width*16;
-    while(*s && log->length<4096){
+    while(*s){
+        if(log->length>=4096){
+            if(log!=&chat)return;
+            /* Keep the answer, even when the previous turns fill the log. */
+            memmove(log->text,log->text+1024,3072*sizeof log->text[0]);
+            memmove(log->kind,log->kind+1024,3072*sizeof log->kind[0]);
+            log->length=3072;logDropped+=1024;
+        }
         int n=0,cut=-1,w=0;
-        while(s[n] && s[n]!='\n' && n<120){
-            w+=advance(BODY,(unsigned char)s[n]);
+        while(s[n] && s[n]!='\n' && n<127){
+            TextUnit u=textUnit(s+n,BODY);
+            if(n+(int)u.bytes>127)break;
+            w+=u.advance;
             if(w>limit && n)break;
             if(s[n]==' ')cut=n;
-            n++;
+            n+=(int)u.bytes;
         }
         if(s[n] && s[n]!='\n' && cut>n/3)n=cut;
-        while(n && s[n] && ((unsigned char)s[n]&0xc0)==0x80)n--;
-        if(!n && *s!='\n')n=1;
+        if(!n && *s!='\n')n=(int)textUnit(s,BODY).bytes;
+        if(tail){tail[0]=tail[1];tail[1]=(WrapPoint){log->length,(size_t)(s-body)};}
         log->kind[log->length]=kind;
         copyn(log->text[log->length++],sizeof log->text[0],s,n);
         s+=n;if(*s=='\n'||*s==' ')s++;
     }
 }
+static void wrapLog(Log *log,const char *s,int kind,int width){wrapFrom(log,s,kind,width,0,NULL);}
 static void addText(Log *log,const char *s,int kind){wrapLog(log,s,kind,kind==USER_LINE?BUBBLE_W:CHAT_W);}
 static void addMessage(bool user,const char *body){
     if(!*body)return;
@@ -332,12 +378,16 @@ static void addMessage(bool user,const char *body){
     addText(&chat,user?"You":"T3 Code",user?USER_NAME:AGENT_NAME);
     addText(&chat,body,user?USER_LINE:PLAIN);
 }
+static bool working(const char *s);
 #include "live.h"
 #ifdef T3DS_TEST_HTTP
 #include "sim/transport-fixture.h"
 #endif
 #include "environments.h"
 static void latest(void){
+    if(ws&&view==CHAT&&thread[0]&&liveKeys[current][0]){
+        detachConversation();subscribeThread(true);status[0]=0;return;
+    }
     disconnectLive();
     if(*thread && view==CHAT && liveKeys[current][0]){
         status[0]=0;
@@ -354,7 +404,7 @@ static void latest(void){
     json_array_foreach(GET(res,"items"),i,item){
         const char *type=str(item,"type");
         if(!strcmp(type,"user_message")&&strcmp(str(item,"createdBy"),"system"))addMessage(true,str(item,"text"));
-        if(!strcmp(type,"assistant_message")&&(showProgress||strcmp(str(item,"phase"),"commentary")))addMessage(false,str(item,"text"));
+        if(!strcmp(type,"assistant_message")&&(showProgress==PROGRESS_ALL||strcmp(str(item,"phase"),"commentary")))addMessage(false,str(item,"text"));
     }
     chat.first=lastLine(&chat);
     json_decref(res);
@@ -370,7 +420,7 @@ static void readThread(Thr *t,json_t *item){
     t->items=(int)json_integer_value(GET(item,"itemCount"));
     t->updated=stamp(str(item,"updatedAt"));
     t->snoozed=json_is_true(GET(item,"snoozed"));t->pinned=json_is_true(GET(item,"pinned"));
-    t->waiting=json_is_true(GET(item,"waitingForInput"));
+    t->waiting=json_is_true(GET(item,"wantsInput"))||json_is_true(GET(item,"waitingForInput"));
     t->settled=json_is_true(GET(item,"settled"));
 }
 typedef struct { char id[96],title[96]; bool open,loaded,more,pinned,archived,autoPull; int cursor,n,capacity; Thr *t; json_t *root; } Proj;
@@ -453,7 +503,10 @@ static void build(void){
         if(cursor)rowv[nrows++]=(Row){R_PAGE,0,0};
         for(int g=0;g<4;g++){
             rowv[nrows++]=(Row){R_GROUP,0,g};
-            if(!folded[g])for(int j=0;j<total;j++)if(inbox[j].group==g)rowv[nrows++]=(Row){R_INBOX,0,j};
+            if(folded[g])continue;
+            int visible=0;
+            for(int j=0;j<total;j++)if(inbox[j].group==g){rowv[nrows++]=(Row){R_INBOX,0,j};visible++;}
+            if(sectionPages&&visible<groupCount[g])rowv[nrows++]=(Row){R_PAGE,0,g+2};
         }
         if(nextPage>=0)rowv[nrows++]=(Row){R_PAGE,0,1};
     }else if(tab==USAGE_TAB){
@@ -492,6 +545,7 @@ static bool reserveThreads(Proj *p,int n){
 static void fetchThreads(Proj *p,bool more){
     json_t *r=rpc("t3_thread_list",json_pack("{s:s,s:i,s:i}","projectId",p->id,"limit",more?10:6,"cursor",more?p->cursor:0));
     if(!r){if(!p->loaded)p->open=false;return;}
+    if(more&&p->cursor>0&&p->cursor<p->n)p->n=p->cursor; /* Extra search hits. */
     size_t size=json_array_size(GET(r,"threads"))+(more?p->n:0);
     if(!reserveThreads(p,size>MAXT?MAXT:(int)size)){json_decref(r);return;}
     if(!more)p->n=0;
@@ -566,7 +620,7 @@ static bool keyboard(const char *hint,const char *initial){
 }
 static void openThread(int p,int t){
     Proj *pr=&projs[p];Thr *th=&pr->t[t];
-    if(!strcmp(thread,th->id)&&(ws||!liveKeys[current][0])){build();selectRow(R_THREAD,p,t);return;}
+    if(!strcmp(thread,th->id)&&((ws&&*feed.request)||!liveKeys[current][0])){jumpToLatest();build();selectRow(R_THREAD,p,t);return;}
     COPY(project,pr->id);COPY(projectTitle,pr->title);COPY(thread,th->id);
     COPY(title,*th->title?th->title:"Untitled thread");COPY(state,th->status);
     view=CHAT;detail=false;chat.length=chat.first=0;received=false;stopArmed=0;
@@ -611,14 +665,16 @@ static void sendDraft(const char *draft){
     if(!keyboardButton(prompt,draft,"Send"))return;
     json_t *r=rpc("t3_thread_send",json_pack("{s:s,s:s,s:s}","threadId",thread,"message",entry,"mode","queue"));
     if(!r)return;
-    json_decref(r);latest();
+    json_decref(r);
+    if(!ws||!*feed.request)latest();
+    else jumpToLatest();
 }
 static void sendMessage(void){sendDraft("");}
 static void stopRun(void){
     if(stopArmed<=osGetTime()){stopArmed=osGetTime()+3000;return;}
     stopArmed=0;
     json_t *r=rpc("t3_thread_interrupt",json_pack("{s:s}","threadId",thread));
-    if(r){json_decref(r);latest();}
+    if(r){json_decref(r);if(!ws||!*feed.request)latest();}
 }
 #include "actions.h"
 #include "pages.h"
@@ -664,28 +720,17 @@ static void box(PrintConsole *c,int x,int y,int w,int h,int radius,u16 color){
         blend(c,x+i,y+j,color,a);
     }
 }
+#include "symbols.h"
 /* dir: 0 right, 1 down, 2 left, 3 up; centred on x,y. */
 static void chevron(PrintConsole *c,int x,int y,int dir,u16 col){
-    for(int i=-3;i<=3;i++){
-        int along=3-abs(i);
-        int px=dir==0?x-2+along:dir==2?x+2-along:x+i;
-        int py=dir==1?y-2+along:dir==3?y+2-along:y+i;
-        blend(c,px,py,col,255);
-        if(dir==0||dir==2)blend(c,px+(dir==0?-1:1),py,col,255);
-        else blend(c,px,py+(dir==1?-1:1),col,255);
-    }
+    static const int ids[]={IC_CHEVRON_RIGHT,IC_CHEVRON_DOWN,IC_CHEVRON_LEFT,IC_CHEVRON_UP};
+    icon(c,x,y,ids[dir],16,col);
 }
 static void plus(PrintConsole *c,int x,int y,u16 col){
-    box(c,x-5,y-1,11,2,0,col);box(c,x-1,y-5,2,11,0,col);
+    icon(c,x,y,IC_PLUS,20,col);
 }
 static void refreshIcon(PrintConsole *c,int cx,int cy,u16 col){
-    int r=5;
-    for(int j=-r-1;j<=r+1;j++)for(int i=-r-1;i<=r+1;i++){
-        if(i>0&&j<0&&-j<i*2)continue;
-        float e=1.2f-fabsf(sqrtf(i*i+j*j)-r);
-        if(e>0)blend(c,cx+i,cy+j,col,e>=1?255:(int)(e*255));
-    }
-    for(int k=0;k<4;k++)box(c,cx+1+k,cy-6-(3-k),1,2*(3-k)+1,0,col);
+    icon(c,cx,cy,IC_REFRESH,20,col);
 }
 static void blit(PrintConsole *c,int x,int y,Glyph *g,u16 col){
     if(!g->a||!g->w)return;
@@ -699,10 +744,12 @@ static int text(PrintConsole *c,int x,int y,const char *s,int size,u16 col,int m
     int pen=x*16,end=maxw>0?(x+maxw)*16:1<<30;
     bool cut=maxw>0&&textW(s,size)>maxw;
     if(cut)end-=textW("...",size)*16;
-    for(;*s;s++){
-        Glyph *g=glyph(size,(unsigned char)*s);
-        if(cut&&pen+g->adv>end)break;
-        blit(c,pen/16+g->left,y,g,col);pen+=g->adv;
+    while(*s){
+        TextUnit u=textUnit(s,size);
+        if(cut&&pen+u.advance>end)break;
+        if(u.emoji>=0)drawEmoji(c,pen/16,y,u.emoji,size);
+        else blit(c,pen/16+u.glyph->left,y,u.glyph,col);
+        pen+=u.advance;s+=u.bytes;
     }
     if(cut)for(int i=0;i<3;i++){Glyph *g=glyph(size,'.');blit(c,pen/16+g->left,y,g,col);pen+=g->adv;}
     return (pen+15)/16;

@@ -165,7 +165,9 @@ static void submitWrite(Page *p){
     remoteResult(&result);json_decref(result.args);json_decref(v);
 }
 #include "pairing.h"
+#include "sidebar-cache.h"
 #include "mobile.h"
+#include "sidebar.h"
 static void buildPage(void){
     Page *p=currentPage();optionCount=0;if(!p)return;
     if(p->kind==CONFIRM){
@@ -217,7 +219,7 @@ static void pageShortcut(void){
     if(currentPage()->shortcut[0])useChoice(-1,0,0);
 }
 static void resetNavigation(void){
-    forgetMobileShell();detachTerminal();stopRemote();clearPages();releaseTickets();clearWorkspace();
+    forgetMobileShell();resetInbox();detachTerminal();stopRemote();clearPages();releaseTickets();clearWorkspace();
 }
 #include "tracker.h"
 #include "workspace.h"

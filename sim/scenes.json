@@ -7,6 +7,18 @@
     "Conversation",
     "down a"
   ],
+  "stream": [
+    "Streaming reply",
+    "down a stream"
+  ],
+  "activity": [
+    "Running a tool",
+    "down a activity"
+  ],
+  "live": [
+    "PC starts a run",
+    "r down2 a sidebar"
+  ],
   "threads": [
     "Thread groups",
     "r down"
@@ -79,6 +91,10 @@
     "Discussion",
     "l a a"
   ],
+  "reactions": [
+    "Emoji reactions",
+    "l a down4 a"
+  ],
   "newissue": [
     "New issue",
     "l zr a"
@@ -108,8 +124,8 @@
     "down a right down3 a down3 a down a"
   ],
   "browser": [
-    "Browser preview",
-    "down a right down3 a down4 a down a a"
+    "Control a browser",
+    "down a right down5 a down a down a"
   ],
   "device": [
     "Device preview",
