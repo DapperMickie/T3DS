@@ -2,36 +2,51 @@
 #include <jansson.h>
 #include <strings.h>
 #include <3ds.h>
+#ifndef T3DS_SIM
 #include <ts3ds.h>
+#include <arpa/inet.h>
 #include <malloc.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <arpa/inet.h>
+#include <time.h>
 
 unsigned int __stacksize__ = 256 * 1024;
 
 #define DIR3 "sdmc:/3ds/T3DS/"
-typedef struct { char name[15], ip[16], key[1025]; unsigned port; } Host;
+typedef struct { char name[28], ip[16], key[1025]; unsigned port; bool paired; time_t expires; } Host;
 static Host hosts[8];
 static int count,current;
-static char auth[512],session[192],status[96];
+static char session[192],status[96];
 static PrintConsole top,bottom;
+#ifndef T3DS_SIM
 static ts3ds *node;
-static void label(PrintConsole *,int,int,const char *,int,u16);
-static void notice(const char *s){
-    bottom.frameBuffer=(u16*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
-    memset(bottom.frameBuffer,0,320*240*sizeof(u16));
-    label(&bottom,12,100,"T3DS",4,0xd4bf);
-    label(&bottom,12,122,s,37,0xef7e);
-    gfxFlushBuffers();
-    gfxSwapBuffers();
-    gspWaitForVBlank();
+static char auth[512];
+static void notice(const char *s);
+static void showPending(const char *message,bool canCancel);
+static const char *pendingLabel;
+static u64 pendingSince;
+static bool pendingVisible,cancellable,cancelled;
+static bool keepWaiting(void){
+    if(!pendingLabel||osGetTime()-pendingSince<260)return true;
+    if(!pendingVisible){showPending(pendingLabel,cancellable);pendingVisible=true;}
+    if(cancellable){
+        hidScanInput();
+        if(hidKeysDown()&KEY_B){cancelled=true;return false;}
+    }
+    return true;
 }
+#endif
+#define GET json_object_get
+static const char *str(json_t *v,const char *k){
+    const char *s=json_string_value(GET(v,k)); return s?s:"";
+}
+#ifndef T3DS_SIM
 static bool transfer(ts3ds_conn *conn, void *data, size_t size, bool writing) {
     char *p = data;
     u64 deadline = osGetTime() + 85000;
-    while (size && osGetTime() < deadline) {
+    while (size && osGetTime() < deadline && keepWaiting()) {
         ts3ds_poll(node);
         ssize_t n = writing ? ts3ds_conn_write(conn,p,size) : ts3ds_conn_read(conn,p,size);
         if (n == TS3DS_ERR_AGAIN) { svcSleepThread(3000000); continue; }
@@ -42,11 +57,6 @@ static bool transfer(ts3ds_conn *conn, void *data, size_t size, bool writing) {
     return size == 0;
 }
 
-
-#define GET json_object_get
-static const char *str(json_t *v,const char *k){
-    const char *s=json_string_value(GET(v,k)); return s?s:"";
-}
 static char wire[1024*1024];
 static json_t *post(const char *method,json_t *params){
     Host *h=&hosts[current];
@@ -63,7 +73,7 @@ static json_t *post(const char *method,json_t *params){
     size_t used=0;
     char *payload=NULL;
     u64 until=osGetTime()+30000;
-    while(ok && !payload && used<16384 && osGetTime()<until){
+    while(ok && !payload && used<16384 && osGetTime()<until && keepWaiting()){
         ts3ds_poll(node);
         ssize_t n=ts3ds_conn_read(c,wire+used,4096);
         if(n==TS3DS_ERR_AGAIN){svcSleepThread(3000000);continue;}
@@ -95,10 +105,11 @@ static json_t *post(const char *method,json_t *params){
     if(c)ts3ds_conn_close(c);
     return result;
 }
-static json_t *rpc(const char *tool,json_t *args){
+static json_t *mobileRpc(const char *tool,json_t *args);
+static json_t *callTool(const char *tool,json_t *args){
     status[0]=0;
     if(!session[0]){
-        json_t *init=post("initialize",json_pack("{s:s,s:{},s:{s:s,s:s}}","protocolVersion","2025-06-18","capabilities","clientInfo","name","T3DS","version","0.2"));
+        json_t *init=post("initialize",json_pack("{s:s,s:{},s:{s:s,s:s}}","protocolVersion","2025-06-18","capabilities","clientInfo","name","T3DS","version","0.4"));
         if(!init){json_decref(args);return NULL;}
         json_decref(init);
         json_t *ack=post("notifications/initialized",json_object());
@@ -118,11 +129,31 @@ static json_t *rpc(const char *tool,json_t *args){
     }
     json_decref(res);return out;
 }
-enum {PROJECTS,THREADS,CHAT,TOOLS};
-static int view,sel,scroll,lines;
+/* Defer feedback for fast requests so the sidebar never flashes on a cache
+   hit. Only allow cancellation of reads. A write might already be accepted. */
+static json_t *rpc(const char *tool,json_t *args){
+    bool projects=tool&&!strcmp(tool,"t3_project_list");
+    bool threads=tool&&!strcmp(tool,"t3_thread_list");
+    bool find=tool&&!strcmp(tool,"t3_thread_search");
+    cancellable=!tool||projects||threads||find;
+    pendingLabel=!tool?"Loading tools":projects?"Loading projects":threads?"Loading threads":
+        find?"Finding threads":!strcmp(tool,"t3_thread_launch")?"Starting thread":
+        !strcmp(tool,"t3_thread_send")?"Sending message":!strcmp(tool,"t3_thread_read")?NULL:"Waiting for T3";
+    pendingSince=osGetTime();cancelled=pendingVisible=false;
+    json_t *r=hosts[current].paired?mobileRpc(tool,args):callTool(tool,args);
+    pendingLabel=NULL;
+    if(cancelled)strcpy(status,"Cancelled");
+    return r;
+}
+#else
+static json_t *rpc(const char *tool,json_t *args);
+#endif
+enum {PROJECTS,CHAT,OVERLAY};
+static int view,sel;
 static bool detail;
-static char project[128],thread[128],title[96],state[48],projectTitle[96];
-static char history[4096][128],entry[2049];
+#define THREAD_CAP 320
+static char project[128],thread[THREAD_CAP],title[128],state[48],projectTitle[96];
+static char entry[2049];
 static json_t *catalog;
 static u64 nextRead;
 /* Copies at most len source bytes for the 3DS fonts: control characters become
@@ -151,10 +182,10 @@ static void copy(char *dst,size_t cap,const char *src){copyn(dst,cap,src,(size_t
 /* Typography: the console's shared system font, scaled and anti-aliased in
    software. Falls back to the 8x8 console font if the sheets look wrong. */
 #include <math.h>
-enum {SMALL,BODY,LARGE};
-static const u8 fontPx[3]={11,13,17};
+enum {SMALL,BODY,LARGE,HERO};
+static const u8 fontPx[4]={13,16,20,34};
 typedef struct { u8 *a; u8 w,h; s8 left; u16 adv; } Glyph; /* adv in 1/16 px */
-static Glyph glyphs[3][95];
+static Glyph glyphs[4][95];
 static CFNT_s *sysFont;
 static int sheetFlip=-1; /* -1 unknown, 0/1 sheet row order, 2 bitmap fallback */
 static int texel(int sheet,int x,int y,int flip){
@@ -217,23 +248,29 @@ static Glyph *glyph(int size,unsigned ch){
         }
         return g;
     }
-    float sc=(float)fontPx[size]/sysFont->finf.lineFeed;
-    int sw=cw->glyphWidth,sh=sysFont->finf.tglp->cellHeight,dw=sw*sc+1,dh=sh*sc+1;
-    u16 *acc=calloc(dw*dh*2,sizeof(u16));
+    /* Average each destination pixel over the portion of the A4 sheet it
+       covers. A forward scatter leaves seams in text larger than the sheet. */
+    int px=fontPx[size],feed=sysFont->finf.lineFeed;
+    int sw=cw->glyphWidth,sh=sysFont->finf.tglp->cellHeight;
+    int dw=(sw*px+feed-1)/feed,dh=(sh*px+feed-1)/feed;
     g->a=malloc(dw*dh);
-    if(acc && g->a){
-        u16 *cnt=acc+dw*dh;
-        for(int y=0;y<sh;y++)for(int x=0;x<sw;x++){
-            int d=(int)(y*sc)*dw+(int)(x*sc);
-            acc[d]+=texel(sheet,x0+x,y0+y,sheetFlip);cnt[d]++;
+    if(g->a){
+        for(int y=0;y<dh;y++)for(int x=0;x<dw;x++){
+            int y1=y*feed,y2=y1+feed,x1=x*feed,x2=x1+feed,sum=0;
+            for(int j=y1/px;j*px<y2&&j<sh;j++){
+                int height=((j+1)*px<y2?(j+1)*px:y2)-(j*px>y1?j*px:y1);
+                for(int i=x1/px;i*px<x2&&i<sw;i++){
+                    int width=((i+1)*px<x2?(i+1)*px:x2)-(i*px>x1?i*px:x1);
+                    sum+=texel(sheet,x0+i,y0+j,sheetFlip)*height*width;
+                }
+            }
+            int v=sum*(size==HERO?19:22)/(feed*feed);
+            g->a[y*dw+x]=v>255?255:v;
         }
-        /* Slightly heavier than a plain average so small text stays crisp. */
-        for(int i=0;i<dw*dh;i++){int v=cnt[i]?acc[i]*20/cnt[i]:0;g->a[i]=v>255?255:v;}
         g->w=dw;g->h=dh;
     }
-    free(acc);
-    g->left=(s8)(cw->left*sc);
-    int adv=cw->charWidth*sc*16+0.5f;
+    g->left=(s8)(cw->left*px/feed);
+    int adv=(cw->charWidth*px*16+feed/2)/feed;
     g->adv=adv>0?adv:1;
     return g;
 }
@@ -250,19 +287,29 @@ static int textW(const char *s,int size){
     for(;*s;s++)w+=advance(size,(unsigned char)*s);
     return (w+15)/16;
 }
-/* Conversation layout on the top screen. latest() and pumpLive() keep the
-   newest 24 lines in view; firstLine() maps that onto the rows shown here. */
-#define CHAT_TOP 46
-#define CHAT_LH 15
-#define CHAT_VIS ((238-CHAT_TOP)/CHAT_LH)
+/* The tool inspector never borrows the conversation's scroll position or
+   buffer. Live updates can continue behind menus and Usage. */
+#define CHAT_TOP 44
+#define CHAT_LH 17
+#define CHAT_VIS ((239-CHAT_TOP)/CHAT_LH)
 #define CHAT_W 368
-#define BUBBLE_W 268
-static bool userText;
-static void append(const char *s){
-    if(!strcmp(s,"YOU"))userText=true;
-    else if(!strcmp(s,"T3"))userText=false;
-    int limit=(detail||!userText?CHAT_W:BUBBLE_W)*16;
-    while(*s && lines<4096){
+#define BUBBLE_W 284
+enum { PLAIN, USER_NAME, AGENT_NAME, USER_LINE, EMPHASIS, FADED, ADDED, REMOVED, CODE_LINE };
+typedef struct {
+    int length,first;
+    char text[4096][128];
+    u8 kind[4096];
+} Log;
+static Log chat,inspector;
+static bool received;
+static int lastLine(const Log *log){return log->length>CHAT_VIS?log->length-CHAT_VIS:0;}
+static void setFirst(Log *log,int f){
+    int m=lastLine(log);
+    log->first=f>m?m:f<0?0:f;
+}
+static void wrapLog(Log *log,const char *s,int kind,int width){
+    int limit=width*16;
+    while(*s && log->length<4096){
         int n=0,cut=-1,w=0;
         while(s[n] && s[n]!='\n' && n<120){
             w+=advance(BODY,(unsigned char)s[n]);
@@ -273,11 +320,23 @@ static void append(const char *s){
         if(s[n] && s[n]!='\n' && cut>n/3)n=cut;
         while(n && s[n] && ((unsigned char)s[n]&0xc0)==0x80)n--;
         if(!n && *s!='\n')n=1;
-        copyn(history[lines++],sizeof history[0],s,n);
+        log->kind[log->length]=kind;
+        copyn(log->text[log->length++],sizeof log->text[0],s,n);
         s+=n;if(*s=='\n'||*s==' ')s++;
     }
 }
+static void addText(Log *log,const char *s,int kind){wrapLog(log,s,kind,kind==USER_LINE?BUBBLE_W:CHAT_W);}
+static void addMessage(bool user,const char *body){
+    if(!*body)return;
+    if(chat.length)addText(&chat,"\n",PLAIN);
+    addText(&chat,user?"You":"T3 Code",user?USER_NAME:AGENT_NAME);
+    addText(&chat,body,user?USER_LINE:PLAIN);
+}
 #include "live.h"
+#ifdef T3DS_TEST_HTTP
+#include "sim/transport-fixture.h"
+#endif
+#include "environments.h"
 static void latest(void){
     disconnectLive();
     if(*thread && view==CHAT && liveKeys[current][0]){
@@ -289,43 +348,60 @@ static void latest(void){
     json_t *res=rpc("t3_thread_read",json_pack("{s:s,s:s,s:i,s:i,s:i}","threadId",thread,"view","messages","limit",40,"runLimit",1,"maxCharsPerItem",4096));
     nextRead=osGetTime()+6000;
     if(!res)return;
-    lines=0;detail=false;
+    chat.length=0;received=true;
     COPY(state,str(GET(res,"thread"),"status"));
     size_t i;json_t *item;
     json_array_foreach(GET(res,"items"),i,item){
         const char *type=str(item,"type");
-        if(!strcmp(type,"user_message"))append("YOU");
-        else if(!strcmp(type,"assistant_message"))append("T3");
-        else continue;
-        append(str(item,"text"));append("\n");
+        if(!strcmp(type,"user_message")&&strcmp(str(item,"createdBy"),"system"))addMessage(true,str(item,"text"));
+        if(!strcmp(type,"assistant_message")&&(showProgress||strcmp(str(item,"phase"),"commentary")))addMessage(false,str(item,"text"));
     }
-    scroll=lines>24?lines-24:0;
+    chat.first=lastLine(&chat);
     json_decref(res);
 }
 /* Sidebar model: projects expand inline to show their threads, as in the
    mobile app's thread navigation sidebar. */
-#define MAXP 48
-#define MAXT 24
-typedef struct { char id[96],title[96],status[16]; bool waiting,settled; } Thr;
-typedef struct { char id[96],title[96]; bool open,loaded,more; int cursor,n; Thr t[MAXT]; } Proj;
+#define MAXP 200
+#define MAXT 100
+typedef struct { char id[THREAD_CAP],title[128],status[24],model[48]; bool waiting,settled,snoozed,pinned;int items;time_t updated; } Thr;
+static void readThread(Thr *t,json_t *item){
+    COPY(t->id,str(item,"threadId"));COPY(t->title,str(item,"title"));
+    COPY(t->status,str(item,"status"));COPY(t->model,str(item,"model"));
+    t->items=(int)json_integer_value(GET(item,"itemCount"));
+    t->updated=stamp(str(item,"updatedAt"));
+    t->snoozed=json_is_true(GET(item,"snoozed"));t->pinned=json_is_true(GET(item,"pinned"));
+    t->waiting=json_is_true(GET(item,"waitingForInput"));
+    t->settled=json_is_true(GET(item,"settled"));
+}
+typedef struct { char id[96],title[96]; bool open,loaded,more,pinned,archived,autoPull; int cursor,n,capacity; Thr *t; json_t *root; } Proj;
 static Proj projs[MAXP];
 static int nproj,projCursor;
 static bool projMore,expandedFirst;
-enum {R_PROJECT,R_THREAD,R_MORE,R_EMPTY,R_PROJMORE,R_TOOL,R_GROUP,R_INBOX,R_PAGE,R_PERIOD,R_STAT};
-typedef struct { u8 kind,p,t; } Row;
+enum {R_PROJECT,R_THREAD,R_MORE,R_EMPTY,R_PROJMORE,R_TOOL,R_GROUP,R_INBOX,R_PAGE,R_FILTER,R_MENU,R_HOST,R_FOUND,R_MATCH,R_OPTION,R_TICKET,R_NEXT,R_ADD_HOST};
+typedef struct { u8 kind,p; u16 t; } Row;
 static Row rowv[MAXP*(MAXT+2)+2];
 static int nrows,listY,pressRow=-1,toolCount,toolSel,sideSel,sideY;
-static bool focusVisible;
+static bool focusVisible=true;
 static u64 stopArmed;
-#define LIST_TOP (view==TOOLS?40:70)
-static int listBottom(void){return view==CHAT?194:240;}
+enum { HOME, FIND, MACHINES, START_TAB, RANGE, SHOW_LIMITS, PROGRESS, CATALOG, SHEET };
+static int panel;
+static bool usageOpen(void);
+static int listStart(void);
+#define LIST_TOP listStart()
+static bool trackerOpen(void);
+static int listBottom(void){return usageOpen()||trackerOpen()||view!=CHAT?216:196;}
 static bool working(const char *s){
     return !strcmp(s,"running")||!strcmp(s,"starting")||!strcmp(s,"queued")||!strcmp(s,"preparing");
 }
 #include "tabs.h"
+#include "navigation.h"
 static int rowH(int i){
     switch(rowv[i].kind){
-        case R_INBOX:return 37;
+        case R_OPTION:return options[rowv[i].t].sub[0]?40:33;
+        case R_TICKET:return 43;
+        case R_FILTER:return metric==LIMITS?33:30;
+        case R_MENU:case R_HOST:case R_ADD_HOST:return 38;
+        case R_FOUND:case R_MATCH:case R_INBOX:return 38;
         case R_PROJECT:case R_PROJMORE:return 34;
         case R_MORE:case R_EMPTY:return 26;
         default:return 30;
@@ -357,7 +433,22 @@ static bool selectRow(int kind,int p,int t){
 }
 static void build(void){
     nrows=0;
-    if(view==TOOLS){for(int i=0;i<toolCount;i++)rowv[nrows++]=(Row){R_TOOL,0,i};}
+    if(view==OVERLAY){
+        if(panel==HOME){
+            for(int i=MACHINES;i<=(hosts[current].paired?PROGRESS:CATALOG);i++)rowv[nrows++]=(Row){R_MENU,0,i};
+        }else if(panel==SHEET){
+            buildPage();
+            for(int i=0;i<optionCount;i++)rowv[nrows++]=(Row){R_OPTION,0,i};
+        }else if(panel==FIND){
+            for(int p=0;p<nproj;p++)if(*searchTerm&&strcasestr(projs[p].title,searchTerm))
+                rowv[nrows++]=(Row){R_FOUND,p,0};
+            for(int i=0;i<matchCount;i++)rowv[nrows++]=(Row){R_MATCH,0,i};
+        }else if(panel==MACHINES){
+            for(int i=0;i<count;i++)rowv[nrows++]=(Row){R_HOST,0,i};
+            if(count<8)rowv[nrows++]=(Row){R_ADD_HOST,0,0};
+        }else for(int i=0;i<toolCount;i++)rowv[nrows++]=(Row){R_TOOL,0,i};
+    }
+    else if(trackerOpen())buildTickets();
     else if(tab==STATUS_TAB){
         if(cursor)rowv[nrows++]=(Row){R_PAGE,0,0};
         for(int g=0;g<4;g++){
@@ -366,10 +457,14 @@ static void build(void){
         }
         if(nextPage>=0)rowv[nrows++]=(Row){R_PAGE,0,1};
     }else if(tab==USAGE_TAB){
-        rowv[nrows++]=(Row){R_PERIOD,0,0};
-        for(int j=0;j<statCount;j++)rowv[nrows++]=(Row){R_STAT,0,j};
-    }
-    else{
+        if(metric==LIMITS){
+            for(int j=0;j<quotas.count;j++)rowv[nrows++]=(Row){R_FILTER,0,j};
+            sel=provider;
+        }else if(hasReport()){
+            for(int j=0;j<=usage.count;j++)rowv[nrows++]=(Row){R_FILTER,0,usage.order[j]};
+            sel=modelPosition();
+        }
+    }else{
         for(int p=0;p<nproj;p++){
             rowv[nrows++]=(Row){R_PROJECT,p,0};
             if(!projs[p].open)continue;
@@ -382,17 +477,29 @@ static void build(void){
     if(sel>=nrows)sel=nrows?nrows-1:0;
     clampList();
 }
+/* A catalog can contain hundreds of projects. Allocate thread rows only
+   for the projects the user actually opens. */
+static void freeProjects(void){
+    for(int i=0;i<nproj;i++){free(projs[i].t);projs[i].t=NULL;json_decref(projs[i].root);projs[i].root=NULL;}
+    nproj=0;
+}
+static bool reserveThreads(Proj *p,int n){
+    if(n<=p->capacity)return true;
+    Thr *threads=realloc(p->t,(size_t)n*sizeof *threads);
+    if(!threads){strcpy(status,"Not enough memory to load more threads");return false;}
+    p->t=threads;p->capacity=n;return true;
+}
 static void fetchThreads(Proj *p,bool more){
     json_t *r=rpc("t3_thread_list",json_pack("{s:s,s:i,s:i}","projectId",p->id,"limit",more?10:6,"cursor",more?p->cursor:0));
-    if(!r)return;
+    if(!r){if(!p->loaded)p->open=false;return;}
+    size_t size=json_array_size(GET(r,"threads"))+(more?p->n:0);
+    if(!reserveThreads(p,size>MAXT?MAXT:(int)size)){json_decref(r);return;}
     if(!more)p->n=0;
     size_t i;json_t *item;
     json_array_foreach(GET(r,"threads"),i,item){
         if(p->n>=MAXT)break;
         Thr *t=&p->t[p->n++];
-        COPY(t->id,str(item,"threadId"));COPY(t->title,str(item,"title"));COPY(t->status,str(item,"status"));
-        t->waiting=json_is_true(GET(item,"waitingForInput"));
-        t->settled=json_is_true(GET(item,"settled"));
+        readThread(t,item);
     }
     p->more=json_is_integer(GET(r,"nextCursor"))&&p->n<MAXT;
     if(p->more)p->cursor=json_integer_value(GET(r,"nextCursor"));
@@ -400,23 +507,27 @@ static void fetchThreads(Proj *p,bool more){
     json_decref(r);
 }
 static void loadProjects(bool more){
-    static char keep[MAXP][96],selProject[96],selThread[96];
-    int kept=0,selKind=nrows&&view!=TOOLS?rowv[sel].kind:-1;
+    static char keep[MAXP][96],selProject[96],selThread[THREAD_CAP];
+    int kept=0,selKind=nrows&&view!=OVERLAY?rowv[sel].kind:-1;
     selProject[0]=selThread[0]=0;
-    if(selKind>=0&&selKind!=R_PROJMORE){
+    if(tab==PROJECT_TAB&&selKind>=0&&selKind!=R_PROJMORE){
         COPY(selProject,projs[rowv[sel].p].id);
         if(selKind==R_THREAD)COPY(selThread,projs[rowv[sel].p].t[rowv[sel].t].id);
     }
     if(!more)for(int i=0;i<nproj;i++)if(projs[i].open)copy(keep[kept++],sizeof keep[0],projs[i].id);
-    json_t *r=rpc("t3_project_list",json_pack("{s:i,s:i}","limit",18,"cursor",more?projCursor:0));
+    json_t *r=rpc("t3_project_list",json_pack("{s:i,s:i}","limit",100,"cursor",more?projCursor:0));
     if(!r){build();return;}
-    if(!more)nproj=0;
+    if(!more)freeProjects();
     size_t i;json_t *item;
     json_array_foreach(GET(r,"projects"),i,item){
         if(nproj>=MAXP)break;
         Proj *p=&projs[nproj++];
         memset(p,0,sizeof *p);
         COPY(p->id,str(item,"id"));COPY(p->title,str(item,"title"));
+        p->root=json_incref(GET(item,"workspaceRoot"));
+        p->pinned=*str(item,"pinnedAt")||json_is_true(GET(item,"pinned"));
+        p->archived=*str(item,"archivedAt")||json_is_true(GET(item,"archived"));
+        p->autoPull=json_is_true(GET(item,"autoPull"));
         for(int j=0;j<kept;j++)if(!strcmp(keep[j],p->id))p->open=true;
         if(*thread&&!strcmp(project,p->id))p->open=true;
     }
@@ -424,7 +535,13 @@ static void loadProjects(bool more){
     if(projMore)projCursor=json_integer_value(GET(r,"nextCursor"));
     json_decref(r);
     if(!expandedFirst&&nproj){expandedFirst=true;projs[0].open=true;}
-    for(int p=0;p<nproj;p++)if(projs[p].open&&!projs[p].loaded)fetchThreads(&projs[p],false);
+    for(int p=0;p<nproj;p++)if(projs[p].open&&!projs[p].loaded){
+        fetchThreads(&projs[p],false);
+        if(!projs[p].loaded){
+            for(int q=p+1;q<nproj;q++)if(!projs[q].loaded)projs[q].open=false;
+            break;
+        }
+    }
     build();
     for(int p=0;p<nproj && *selProject;p++)if(!strcmp(projs[p].id,selProject)){
         int t=-1;
@@ -438,43 +555,32 @@ static void toggleProject(int p){
     if(projs[p].open&&!projs[p].loaded)fetchThreads(&projs[p],false);
     build();selectRow(R_PROJECT,p,0);
 }
-static bool keyboard(const char *hint,const char *initial){
+static bool keyboardButton(const char *hint,const char *initial,const char *button){
     SwkbdState kb;swkbdInit(&kb,SWKBD_TYPE_NORMAL,2,512);
     swkbdSetHintText(&kb,hint);swkbdSetInitialText(&kb,initial);
-    swkbdSetButton(&kb,SWKBD_BUTTON_RIGHT,"Confirm",true);
+    swkbdSetButton(&kb,SWKBD_BUTTON_RIGHT,button,true);
     return swkbdInputText(&kb,entry,sizeof entry)==SWKBD_BUTTON_RIGHT && entry[0];
 }
-static int firstLine(void){
-    int f=scroll+24-CHAT_VIS,m=lines>CHAT_VIS?lines-CHAT_VIS:0;
-    return f<0?0:f>m?m:f;
-}
-static void setFirst(int f){
-    int m=lines>CHAT_VIS?lines-CHAT_VIS:0;
-    if(f>m)f=m;
-    if(f<0)f=0;
-    scroll=f-24+CHAT_VIS;
+static bool keyboard(const char *hint,const char *initial){
+    return keyboardButton(hint,initial,"Done");
 }
 static void openThread(int p,int t){
     Proj *pr=&projs[p];Thr *th=&pr->t[t];
+    if(!strcmp(thread,th->id)&&(ws||!liveKeys[current][0])){build();selectRow(R_THREAD,p,t);return;}
     COPY(project,pr->id);COPY(projectTitle,pr->title);COPY(thread,th->id);
     COPY(title,*th->title?th->title:"Untitled thread");COPY(state,th->status);
-    view=CHAT;detail=false;lines=scroll=0;stopArmed=0;
+    view=CHAT;detail=false;chat.length=chat.first=0;received=false;stopArmed=0;
     latest();
     build();selectRow(R_THREAD,p,t);
 }
-static void newThread(int p){
+static void didLaunch(int p,const char *id,const char *shortTitle){
     Proj *pr=&projs[p];
-    char hint[96];snprintf(hint,sizeof hint,"New thread in %.60s",pr->title);
-    if(!keyboard(hint,""))return;
-    char shortTitle[60],id[96];COPY(shortTitle,entry);
-    json_t *r=rpc("t3_thread_launch",json_pack("{s:s,s:s,s:s,s:s}","projectId",pr->id,"title",shortTitle,"message",entry,"runtimeMode","approval-required"));
-    if(!r)return;
-    COPY(id,str(r,"threadId"));json_decref(r);
-    pr->open=true;fetchThreads(pr,false);
+    inboxFetched=0;fetchThreads(pr,false);pr->open=true;
     int t=-1;
     for(int j=0;j<pr->n;j++)if(!strcmp(pr->t[j].id,id))t=j;
     if(t<0&&*id){
         if(pr->n==MAXT)pr->n--;
+        if(!reserveThreads(pr,pr->n+1)){build();return;}
         memmove(&pr->t[1],&pr->t[0],sizeof(Thr)*pr->n);pr->n++;
         memset(&pr->t[0],0,sizeof(Thr));
         COPY(pr->t[0].id,id);COPY(pr->t[0].title,shortTitle);strcpy(pr->t[0].status,"queued");
@@ -483,9 +589,26 @@ static void newThread(int p){
     build();
     if(t>=0)openThread(p,t);else selectRow(R_PROJECT,p,0);
 }
+static void launchDraft(int p,const char *message){
+    char shortTitle[60];COPY(shortTitle,message);
+    json_t *r=rpc("t3_thread_launch",json_pack("{s:s,s:s,s:s,s:s}","projectId",projs[p].id,
+        "title",shortTitle,"message",message,"runtimeMode","approval-required"));
+    if(!r)return;
+    didLaunch(p,str(r,"threadId"),shortTitle);
+    json_decref(r);
+}
+static void newThread(int p){
+    char hint[96];snprintf(hint,sizeof hint,"New thread in %.60s",projs[p].title);
+    if(keyboardButton(hint,"","Start"))launchDraft(p,entry);
+}
+#ifndef T3DS_SIM
 #include "voice.h"
+#endif
 static void sendDraft(const char *draft){
-    if(!*thread||!keyboard("Message T3",draft))return;
+    if(!*thread)return;
+    char prompt[96];
+    snprintf(prompt,sizeof prompt,"Reply to %.67s",title);
+    if(!keyboardButton(prompt,draft,"Send"))return;
     json_t *r=rpc("t3_thread_send",json_pack("{s:s,s:s,s:s}","threadId",thread,"message",entry,"mode","queue"));
     if(!r)return;
     json_decref(r);latest();
@@ -497,133 +620,20 @@ static void stopRun(void){
     json_t *r=rpc("t3_thread_interrupt",json_pack("{s:s}","threadId",thread));
     if(r){json_decref(r);latest();}
 }
-static void loadTools(void){
-    json_t *r=rpc(NULL,json_object());
-    if(r){json_decref(catalog);catalog=r;}
-    toolCount=json_array_size(GET(catalog,"tools"));
-    if(toolCount>200)toolCount=200;
-}
-static void enterTools(void){
-    if(view==TOOLS)return;
-    sideSel=sel;sideY=listY;view=TOOLS;detail=false;sel=listY=0;
-    if(!catalog)loadTools();
-    build();
-}
-static void leaveTools(void){
-    view=*thread?CHAT:PROJECTS;detail=false;lines=scroll=0;
-    sel=sideSel;listY=sideY;
-    build();ensureVisible();
-    if(*thread)latest();
-}
-static void toolAction(int t){
-    json_t *tool=json_array_get(GET(catalog,"tools"),t);
-    if(!tool)return;
-    if(!detail||toolSel!=t){
-        toolSel=t;detail=true;lines=0;
-        append(str(tool,"name"));append(str(tool,"description"));append("\n");
-        char *s=json_dumps(GET(tool,"inputSchema"),JSON_INDENT(2));
-        if(s){append(s);free(s);}
-        setFirst(0);return;
-    }
-    char name[128],initial[192]="{}";
-    COPY(name,str(tool,"name"));
-    if(*thread && GET(GET(GET(tool,"inputSchema"),"properties"),"threadId"))
-        snprintf(initial,sizeof initial,"{\"threadId\":\"%s\"}",thread);
-    if(!keyboard("Run with JSON arguments",initial))return;
-    json_t *args=json_loads(entry,JSON_REJECT_DUPLICATES,NULL);
-    if(!json_is_object(args)){json_decref(args);strcpy(status,"Expected a JSON object");return;}
-    json_t *r=rpc(name,args);
-    if(r){
-        char *s=json_dumps(r,JSON_INDENT(2)|JSON_ENCODE_ANY);
-        lines=0;if(s){append(s);free(s);}json_decref(r);
-        setFirst(0);
-    }
-}
-static void chooseTab(int next){
-    tabSel[tab]=sel;tabY[tab]=listY;
-    tab=next;sel=tabSel[tab];listY=tabY[tab];status[0]=0;
-    if(tab==STATUS_TAB)fetchInbox(cursor);
-    if(tab==USAGE_TAB)fetchUsage();
-    build();
-}
-static void refresh(void){
-    if(view!=TOOLS && tab!=PROJECT_TAB){chooseTab(tab);return;}
-    if(view==TOOLS){loadTools();build();return;}
-    loadProjects(false);
-    if(*thread)latest();
-}
-static void switchHost(void){
-    if(count<2)return;
-    tab=cursor=total=statCount=0;nextPage=-1;
-    memset(tabSel,0,sizeof tabSel);memset(tabY,0,sizeof tabY);
-    current=(current+1)%count;
-    session[0]=thread[0]=project[0]=title[0]=state[0]=projectTitle[0]=0;
-    detail=false;lines=scroll=0;view=PROJECTS;
-    latest(); /* with no thread this only drops the old host's stream */
-    json_decref(catalog);catalog=NULL;toolCount=0;
-    nproj=nrows=sel=listY=0;expandedFirst=false;
-    loadProjects(false);
-}
-static void openMenu(int mode){
-    if(mode==TOOLS){enterTools();return;}
-    view=mode==CHAT&&*thread?CHAT:PROJECTS;
-    if(view==CHAT)latest();
-    else loadProjects(false);
-    build();
-}
-static void activateRow(int i){
-    if(i<0||i>=nrows)return;
-    Row r=rowv[i];
-    sel=i;
-    switch(r.kind){
-        case R_GROUP:folded[r.t]=!folded[r.t];build();break;
-        case R_INBOX:{
-            Inbox *a=&inbox[r.t];
-            COPY(thread,a->th.id);COPY(title,a->th.title);COPY(state,a->th.status);
-            COPY(project,a->pid);COPY(projectTitle,projectName(a->pid));
-            view=CHAT;detail=false;lines=scroll=0;stopArmed=0;latest();ensureVisible();break;
-        }
-        case R_PAGE:fetchInbox(r.t?nextPage:cursor>=100?cursor-100:0);sel=listY=0;build();break;
-        case R_PERIOD:period=(period+1)%4;chooseTab(tab);break;
-        case R_STAT:break;
-        case R_PROJECT:toggleProject(r.p);break;
-        case R_THREAD:openThread(r.p,r.t);break;
-        case R_MORE:fetchThreads(&projs[r.p],true);build();break;
-        case R_EMPTY:newThread(r.p);break;
-        case R_PROJMORE:loadProjects(true);break;
-        case R_TOOL:toolAction(r.t);break;
-    }
-}
-static void collapseOrParent(void){
-    if(!nrows)return;
-    Row r=rowv[sel];
-    if(r.kind==R_PROJECT){if(projs[r.p].open)toggleProject(r.p);}
-    else if(r.kind!=R_PROJMORE)selectRow(R_PROJECT,r.p,0);
-}
-static void back(void){
-    if(view!=TOOLS){if(tab)chooseTab(0);else collapseOrParent();return;}
-    if(detail){detail=false;lines=scroll=0;}
-    else leaveTools();
-}
-static void compose(void){
-    if(tab && view!=TOOLS){if(*thread)sendMessage();else chooseTab(0);return;}
-    if(view==TOOLS||!nrows){if(view!=TOOLS)sendMessage();return;}
-    Row r=rowv[sel];
-    if(*thread&&view==CHAT&&r.kind!=R_PROJECT)sendMessage();
-    else if(r.kind!=R_PROJMORE)newThread(r.p);
-}
+#include "actions.h"
+#include "pages.h"
 
 /* Drawing */
 #define RGB(r,g,b) (u16)(((r)>>3)<<11|((g)>>2)<<5|((b)>>3))
-#define BG RGB(16,16,19)
-#define DRAWER RGB(23,23,27)
-#define PANEL RGB(36,36,43)
-#define RAISED RGB(50,50,61)
+#define BG RGB(13,13,16)
+#define DRAWER RGB(19,19,23)
+#define PANEL RGB(33,34,41)
+#define RAISED RGB(49,50,60)
 #define LINE RGB(42,42,50)
-#define INK RGB(238,238,242)
+#define INK RGB(248,248,252)
 #define SOFT RGB(198,198,208)
-#define MUTED RGB(136,136,150)
-#define ACCENT RGB(129,140,248)
+#define MUTED RGB(162,163,178)
+#define ACCENT RGB(153,164,255)
 #define GREEN RGB(74,222,128)
 #define AMBER RGB(251,191,36)
 #define RED RGB(248,113,113)
@@ -697,12 +707,6 @@ static int text(PrintConsole *c,int x,int y,const char *s,int size,u16 col,int m
     if(cut)for(int i=0;i<3;i++){Glyph *g=glyph(size,'.');blit(c,pen/16+g->left,y,g,col);pen+=g->adv;}
     return (pen+15)/16;
 }
-/* Draws at most width characters; notice() uses it before the UI is up. */
-static void label(PrintConsole *c,int x,int y,const char *s,int width,u16 color){
-    char buf[128];
-    copyn(buf,sizeof buf,s,width>0?(size_t)width:0);
-    text(c,x,y,buf,BODY,color,(c==&top?400:320)-x-4);
-}
 #define MID(y,h,size) ((y)+((h)-lineH(size))/2)
 static u16 statusColor(const char *s,bool waiting){
     if(waiting||!strcmp(s,"waiting"))return AMBER;
@@ -719,323 +723,11 @@ static const char *statusLabel(const char *s){
     if(!strcmp(s,"idle"))return "Idle";
     return s;
 }
-static void drawTop(void){
-    box(&top,0,0,400,240,0,BG);
-    const char *head=detail?"Tool details":*title?title:"T3 Code";
-    char sub[160];
-    if(detail&&view==TOOLS)snprintf(sub,sizeof sub,"%s",str(json_array_get(GET(catalog,"tools"),toolSel),"name"));
-    else if(*thread)snprintf(sub,sizeof sub,"%s  /  %s",*projectTitle?projectTitle:"Project",hosts[current].name);
-    else snprintf(sub,sizeof sub,"%s",hosts[current].name);
-    int right=388;
-    if(!detail&&*thread&&*state){
-        const char *label=statusLabel(state);
-        u16 dot=statusColor(state,false);
-        int w=textW(label,SMALL)+(dot?26:18),x=388-w;
-        box(&top,x,9,w,22,11,PANEL);
-        if(dot)box(&top,x+10,17,6,6,3,dot);
-        text(&top,x+(dot?20:9),MID(9,22,SMALL),label,SMALL,SOFT,0);
-        right=x-10;
-    }
-    text(&top,14,5,head,LARGE,INK,right-14);
-    text(&top,14,7+lineH(LARGE),sub,SMALL,MUTED,right-14);
-    box(&top,0,CHAT_TOP-5,400,1,0,LINE);
-    if(!lines){
-        const char *a=*thread?"Loading conversation...":view==TOOLS?"Choose a tool":"Pick a thread";
-        const char *b=*thread||view==TOOLS?"":"Your projects and threads are on the touch screen.";
-        text(&top,200-textW(a,BODY)/2,104,a,BODY,*thread?MUTED:INK,0);
-        text(&top,200-textW(b,SMALL)/2,126,b,SMALL,MUTED,0);
-        if(!*thread&&view!=TOOLS){
-            const char *c="A open   X new thread   Y refresh   SELECT tools";
-            text(&top,200-textW(c,SMALL)/2,206,c,SMALL,MUTED,0);
-        }
-        return;
-    }
-    int first=firstLine(),last=first+CHAT_VIS;
-    if(last>lines)last=lines;
-    short bx[CHAT_VIS];
-    memset(bx,0,sizeof bx);
-    clipTop=CHAT_TOP-3;
-    if(!detail){
-        /* User messages sit in right-aligned bubbles sized to their widest line. */
-        int speaker=0,start=0,end=-1,widest=0;
-        for(int i=0;i<=lines;i++){
-            const char *s=i<lines?history[i]:"T3";
-            bool you=!strcmp(s,"YOU");
-            if(you||!strcmp(s,"T3")){
-                if(speaker==1&&end>=start&&end>=first&&start<last){
-                    int w=widest+24,x=392-w;
-                    int y0=CHAT_TOP+(start-first)*CHAT_LH-3,y1=CHAT_TOP+(end-first+1)*CHAT_LH+1;
-                    box(&top,x,y0,w,y1-y0,y1-y0<20?(y1-y0)/2:10,BUBBLE);
-                    for(int j=start;j<=end;j++)if(j>=first&&j<last)bx[j-first]=x+12;
-                }
-                if(i>=last)break;
-                speaker=you?1:2;start=i+1;end=-1;widest=0;
-            }else if(speaker==1&&*s){end=i;int w=textW(s,BODY);if(w>widest)widest=w;}
-        }
-    }
-    for(int i=first;i<last;i++){
-        const char *s=history[i];
-        int y=CHAT_TOP+(i-first)*CHAT_LH;
-        if(!detail&&!strcmp(s,"YOU")){text(&top,390-textW("You",SMALL),y+3,"You",SMALL,MUTED,0);continue;}
-        if(!detail&&!strcmp(s,"T3")){box(&top,15,y+6,6,6,3,ACCENT);text(&top,26,y+3,"T3 Code",SMALL,ACCENT,0);continue;}
-        int x=bx[i-first]?bx[i-first]:14,size=BODY;
-        u16 col=bx[i-first]?INK:SOFT;
-        bool heading=false;
-        const char *p=s;
-        if(!detail&&!bx[i-first]){
-            if(*p=='#'){while(*p=='#')p++;while(*p==' ')p++;heading=true;col=INK;}
-            else if(!strncmp(p,"```",3)){col=MUTED;size=SMALL;}
-        }
-        char buf[128];int o=0;
-        for(;*p&&o<127;p++){if(!detail&&p[0]=='*'&&p[1]=='*'){p++;continue;}buf[o++]=*p;}
-        buf[o]=0;
-        text(&top,x,y,buf,size,col,0);
-        if(heading)text(&top,x+1,y,buf,size,col,0);
-    }
-    clipTop=0;
-    if(lines>CHAT_VIS){
-        int track=240-CHAT_TOP-6,h=track*CHAT_VIS/lines;
-        if(h<14)h=14;
-        int y=CHAT_TOP+(track-h)*first/(lines-CHAT_VIS);
-        box(&top,395,y,3,h,1,RAISED);
-    }
-}
-static void drawRow(int i,int y,int h){
-    Row r=rowv[i];
-    Proj *p=&projs[r.p];
-    bool focus=(focusVisible&&i==sel)||i==pressRow;
-    u16 fill=i==pressRow?RAISED:PANEL;
-    switch(r.kind){
-    case R_GROUP:{
-        int n=0;for(int j=0;j<total;j++)n+=inbox[j].group==r.t;
-        char line[48];snprintf(line,sizeof line,"%s   %d",sections[r.t],n);
-        if(focus)box(&bottom,6,y+1,308,h-2,9,fill);
-        text(&bottom,14,MID(y,h,BODY),line,BODY,INK,255);
-        chevron(&bottom,296,y+h/2,folded[r.t]?0:1,MUTED);break;
-    }
-    case R_INBOX:{
-        Inbox *a=&inbox[r.t];bool open=!strcmp(thread,a->th.id);
-        if(open||focus)box(&bottom,6,y+1,308,h-2,9,open?RAISED:fill);
-        u16 dot=statusColor(a->th.status,a->th.waiting);
-        if(dot)box(&bottom,14,y+14,6,6,3,dot);
-        text(&bottom,28,y+2,*a->th.title?a->th.title:"Untitled thread",BODY,INK,278);
-        text(&bottom,28,y+19,projectName(a->pid),SMALL,MUTED,278);break;
-    }
-    case R_PAGE:text(&bottom,18,MID(y,h,BODY),r.t?"Older threads":"Newer threads",BODY,ACCENT,280);break;
-    case R_PERIOD:
-        for(int j=0;j<4;j++){
-            if(j==period)box(&bottom,9+j*76,y+2,72,26,10,RAISED);
-            text(&bottom,20+j*76,MID(y,h,SMALL),((const char*[]){"Today","7 days","30 days","90 days"})[j],SMALL,j==period?INK:MUTED,64);
-        }break;
-    case R_STAT:text(&bottom,14,MID(y,h,BODY),stats[r.t],r.t?SMALL:BODY,r.t?SOFT:GREEN,292);break;
-    case R_PROJECT:{
-        if(focus)box(&bottom,6,y+2,308,h-4,10,fill);
-        static const u16 tones[6]={RGB(129,140,248),RGB(52,211,153),RGB(251,146,60),RGB(244,114,182),RGB(56,189,248),RGB(250,204,21)};
-        unsigned hash=0;for(const char *s=p->title;*s;s++)hash=hash*31+(unsigned char)*s;
-        box(&bottom,14,y+(h-20)/2,20,20,6,tones[hash%6]);
-        char initial[2]={p->title[0]>='a'&&p->title[0]<='z'?p->title[0]-32:p->title[0]?p->title[0]:'?',0};
-        text(&bottom,24-textW(initial,SMALL)/2,MID(y,h,SMALL),initial,SMALL,BG,0);
-        int end=text(&bottom,42,MID(y,h,BODY),*p->title?p->title:"Untitled project",BODY,INK,196);
-        if(!p->open&&p->loaded&&p->n){
-            char n[8];snprintf(n,sizeof n,"%d%s",p->n,p->more?"+":"");
-            text(&bottom,end+8,MID(y,h,SMALL),n,SMALL,MUTED,0);
-        }
-        plus(&bottom,270,y+h/2,MUTED);
-        chevron(&bottom,299,y+h/2,p->open?1:0,MUTED);
-        break;
-    }
-    case R_THREAD:{
-        Thr *t=&p->t[r.t];
-        bool open=view==CHAT&&!strcmp(t->id,thread);
-        if(open)box(&bottom,6,y+1,308,h-2,10,i==pressRow?PANEL:RAISED);
-        else if(focus)box(&bottom,6,y+1,308,h-2,10,fill);
-        if(open)box(&bottom,9,y+9,3,h-18,1,ACCENT);
-        if(open&&focusVisible&&i==sel)box(&bottom,6,y+h-3,308,1,0,ACCENT);
-        u16 dot=statusColor(open&&*state?state:t->status,t->waiting);
-        if(dot)box(&bottom,24,y+h/2-3,6,6,3,dot);
-        text(&bottom,38,MID(y,h,BODY),*t->title?t->title:"Untitled thread",BODY,open?INK:t->settled?MUTED:SOFT,262);
-        break;
-    }
-    case R_MORE:
-        if(focus)box(&bottom,6,y+1,308,h-2,10,fill);
-        chevron(&bottom,42,y+h/2,1,MUTED);
-        text(&bottom,54,MID(y,h,SMALL),"Show more",SMALL,MUTED,0);
-        break;
-    case R_EMPTY:
-        if(focus)box(&bottom,6,y+1,308,h-2,10,fill);
-        text(&bottom,38,MID(y,h,SMALL),"No threads yet. Tap to start one.",SMALL,MUTED,0);
-        break;
-    case R_PROJMORE:
-        if(focus)box(&bottom,6,y+2,308,h-4,10,fill);
-        chevron(&bottom,24,y+h/2,1,ACCENT);
-        text(&bottom,38,MID(y,h,BODY),"Show more projects",BODY,ACCENT,0);
-        break;
-    case R_TOOL:{
-        bool shown=detail&&r.t==toolSel;
-        if(shown)box(&bottom,6,y+1,308,h-2,10,RAISED);
-        else if(focus)box(&bottom,6,y+1,308,h-2,10,fill);
-        if(shown)box(&bottom,9,y+9,3,h-18,1,ACCENT);
-        text(&bottom,20,MID(y,h,BODY),str(json_array_get(GET(catalog,"tools"),r.t),"name"),BODY,shown?INK:SOFT,280);
-        break;
-    }
-    }
-}
-static void drawBottom(void){
-    box(&bottom,0,0,320,240,0,DRAWER);
-    if(view==TOOLS){
-        chevron(&bottom,16,19,2,INK);
-        text(&bottom,28,MID(7,24,LARGE),"Tools",LARGE,INK,0);
-        if(detail){
-            box(&bottom,232,7,44,24,12,ACCENT);
-            text(&bottom,254-textW("Run",SMALL)/2,MID(7,24,SMALL),"Run",SMALL,BG,0);
-        }
-    }else{
-        const char *name=hosts[current].name;
-        int w=textW(name,SMALL)+(count>1?44:32);
-        if(w>200)w=200;
-        box(&bottom,8,7,w,24,12,PANEL);
-        box(&bottom,18,16,6,6,3,GREEN);
-        text(&bottom,30,MID(7,24,SMALL),name,SMALL,INK,w-(count>1?44:32));
-        if(count>1)chevron(&bottom,8+w-14,19,1,MUTED);
-        box(&bottom,226,7,50,24,12,PANEL);
-        text(&bottom,251-textW("Tools",SMALL)/2,MID(7,24,SMALL),"Tools",SMALL,SOFT,0);
-    }
-    box(&bottom,282,7,30,24,12,PANEL);
-    refreshIcon(&bottom,297,19,SOFT);
-    box(&bottom,0,37,320,1,0,LINE);
+#include "display.h"
+#include "qr-camera.h"
+#include "controls.h"
 
-    if(view!=TOOLS)for(int j=0;j<3;j++){
-        const char *name=((const char*[]){"Projects","Threads","Usage"})[j];
-        if(tab==j)box(&bottom,7+j*103,40,100,26,10,RAISED);
-        text(&bottom,57+j*103-textW(name,BODY)/2,MID(40,26,BODY),name,BODY,tab==j?INK:MUTED,98);
-    }
-    int bottomY=listBottom();
-    clipTop=LIST_TOP-2;clipBottom=bottomY;
-    int y=LIST_TOP-listY;
-    for(int i=0;i<nrows;i++){
-        int h=rowH(i);
-        if(y+h>LIST_TOP&&y<bottomY)drawRow(i,y,h);
-        y+=h;
-    }
-    if(!nrows){
-        const char *e=view==TOOLS?"No tools loaded":"No projects yet";
-        text(&bottom,160-textW(e,BODY)/2,100,e,BODY,MUTED,0);
-        text(&bottom,160-textW("Press Y to refresh",SMALL)/2,122,"Press Y to refresh",SMALL,MUTED,0);
-    }
-    int content=rowTop(nrows)+8,area=bottomY-LIST_TOP;
-    if(content>area){
-        int h=area*area/content;
-        if(h<16)h=16;
-        box(&bottom,315,LIST_TOP+(area-h)*listY/(content-area),3,h,1,RAISED);
-    }
-    clipTop=0;clipBottom=240;
-
-    if(view==CHAT){
-        bool run=working(state),armed=stopArmed>osGetTime();
-        int px=8,cy=199;
-        box(&bottom,0,194,320,1,0,LINE);
-        if(run){
-            box(&bottom,8,cy,36,36,18,armed?RED:PANEL);
-            box(&bottom,22,cy+14,8,8,2,armed?BG:RED);
-            px=50;
-        }
-        box(&bottom,px,cy,312-px,36,18,PANEL);
-        text(&bottom,px+16,MID(cy,36,BODY),armed?"Tap stop again to interrupt":"Message T3",BODY,MUTED,226-px-16);
-        box(&bottom,231,cy+2,43,32,14,RAISED);
-        text(&bottom,241,MID(cy,36,BODY),"Mic",BODY,INK,32);
-        box(&bottom,278,cy+4,28,28,14,ACCENT);
-        box(&bottom,291,cy+11,2,14,0,BG);
-        chevron(&bottom,292,cy+13,3,BG);
-    }
-    if(*status){
-        int sy=bottomY-32;
-        box(&bottom,8,sy,304,26,13,RAISED);
-        text(&bottom,20,MID(sy,26,SMALL),status,SMALL,INK,280);
-    }
-}
-static void draw(void){drawTop();drawBottom();}
-
-/* Touch: drag the list to scroll it, tap to act on release. */
-static int touchX0,touchY0,listY0;
-static bool touching,dragging;
-static void tap(int x,int y){
-    if(y<38){
-        if(x>=282)refresh();
-        else if(view==TOOLS){
-            if(x<120)back();
-            else if(detail&&x>=228)toolAction(toolSel);
-        }else if(x>=222)enterTools();
-        else if(x<210)switchHost();
-        return;
-    }
-    if(view!=TOOLS && y<70){chooseTab(x<110?0:x<213?1:2);return;}
-    if(y<listBottom()){
-        int i=rowAt(y);
-        if(i<0)return;
-        sel=i;
-        if(rowv[i].kind==R_PERIOD){period=x<85?0:x<161?1:x<237?2:3;chooseTab(tab);}
-        else if(rowv[i].kind==R_PROJECT&&x>=254&&x<286)newThread(rowv[i].p);
-        else activateRow(i);
-        return;
-    }
-    if(view==CHAT){
-        if(working(state)&&x<47)stopRun();
-        else if(x>=226 && x<276){bool resume=ws!=NULL;
-            if(resume)disconnectLive();
-            status[0]=0;
-            if(dictate())sendDraft(transcript);
-            if(resume && !ws){
-                char saved[sizeof status];
-                memcpy(saved,status,sizeof saved);
-                latest();
-                if(*saved)memcpy(status,saved,sizeof status);
-            }}
-        else sendMessage();
-    }
-}
-static bool input(u32 k){
-    bool changed=false;
-    if(stopArmed&&osGetTime()>stopArmed){stopArmed=0;changed=true;}
-    if(k&KEY_TOUCH){
-        touchPosition t;hidTouchRead(&t);
-        touchX0=t.px;touchY0=t.py;listY0=listY;touching=true;dragging=focusVisible=false;
-        pressRow=touchY0>=LIST_TOP&&touchY0<listBottom()?rowAt(touchY0):-1;
-        return true;
-    }
-    if(touching){
-        if(hidKeysHeld()&KEY_TOUCH){
-            touchPosition t;hidTouchRead(&t);
-            if(!dragging&&pressRow>=0&&abs(t.py-touchY0)>6){dragging=true;pressRow=-1;}
-            if(!dragging)return changed;
-            int before=listY;
-            listY=listY0-(t.py-touchY0);clampList();
-            return changed||listY!=before;
-        }
-        touching=false;pressRow=-1;
-        if(!dragging)tap(touchX0,touchY0);
-        return true;
-    }
-    if(!k)return changed;
-    if(k&KEY_SELECT){if(view==TOOLS)leaveTools();else enterTools();}
-    else if(k&KEY_B)back();
-    else if(k&KEY_Y)refresh();
-    else if(k&KEY_A)activateRow(sel);
-    else if(k&KEY_X)compose();
-    else if(k&(KEY_DUP|KEY_DDOWN)){
-        focusVisible=true;
-        if(nrows){sel+=k&KEY_DUP?-1:1;if(sel<0)sel=0;if(sel>=nrows)sel=nrows-1;ensureVisible();}
-    }else if(k&KEY_DLEFT){focusVisible=true;back();}
-    else if(k&KEY_DRIGHT){
-        focusVisible=true;
-        if(nrows&&rowv[sel].kind==R_PROJECT&&projs[rowv[sel].p].open){if(sel+1<nrows){sel++;ensureVisible();}}
-        else activateRow(sel);
-    }else if(k&(KEY_CPAD_UP|KEY_CPAD_DOWN|KEY_CSTICK_UP|KEY_CSTICK_DOWN|KEY_L|KEY_R|KEY_ZL|KEY_ZR)){
-        int page=CHAT_VIS-2;
-        int step=k&(KEY_L|KEY_ZL)?-page:k&(KEY_R|KEY_ZR)?page:k&(KEY_CPAD_UP|KEY_CSTICK_UP)?-1:1;
-        setFirst(firstLine()+step);
-    }
-    return true;
-}
+#ifndef T3DS_SIM
 static bool setup(void) {
     FILE *f = fopen(DIR3 "direct.cfg","r");
     char line[1200];
@@ -1047,7 +739,6 @@ static bool setup(void) {
             (ntohl(addr.s_addr)>>22)==401) count++;
     }
     if (f) fclose(f);
-    if (!count) { notice("Missing or invalid /3ds/T3DS/direct.cfg"); return false; }
     f = fopen(DIR3 "auth.key","r");
     if (f) { if (fgets(auth,sizeof auth,f)) auth[strcspn(auth,"\r\n")]=0; fclose(f); }
     ts3ds_config cfg;
@@ -1085,20 +776,22 @@ int main(void) {
         }
         gfxSetDoubleBuffering(GFX_TOP,true);
         gfxSetDoubleBuffering(GFX_BOTTOM,true);
-        openMenu(PROJECTS);
+        loadPaired();readPreferences();
+        if(count){loadProjects(false);chooseTab(firstTab);}
+        else showEnvironments();
     }
     bool dirty=true;
     hidSetRepeatParameters(20,5);
     while(aptMainLoop()){
         hidScanInput();
-        u32 k=hidKeysDown()|(hidKeysDownRepeat()&(KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_CPAD_UP|KEY_CPAD_DOWN|KEY_CSTICK_UP|KEY_CSTICK_DOWN));
-        if(k&KEY_START)break;
+        u32 k=hidKeysDown()|(hidKeysDownRepeat()&(KEY_DUP|KEY_DDOWN|KEY_DLEFT|KEY_DRIGHT|KEY_CPAD_UP|KEY_CPAD_DOWN|KEY_CPAD_LEFT|KEY_CPAD_RIGHT|KEY_CSTICK_UP|KEY_CSTICK_DOWN));
+        if((k&KEY_START)&&!saving())break;
         if(!ready){gspWaitForVBlank();continue;}
         ts3ds_poll(node);
         if(k)dirty=true;
-        if(pumpLive())dirty=true;
+        if(update())dirty=true;
         if(input(k))dirty=true;
-        else if(view==CHAT && !liveKeys[current][0] && osGetTime()>nextRead && scroll+24>=lines && !*status){latest();dirty=true;}
+        else if(view==CHAT && !usageOpen() && !trackerOpen() && !liveKeys[current][0] && osGetTime()>nextRead && chat.first==lastLine(&chat) && !*status){latest();dirty=true;}
         if(dirty){
             top.frameBuffer=(u16*)gfxGetFramebuffer(GFX_TOP,GFX_LEFT,NULL,NULL);
             bottom.frameBuffer=(u16*)gfxGetFramebuffer(GFX_BOTTOM,GFX_LEFT,NULL,NULL);
@@ -1109,10 +802,10 @@ int main(void) {
         }
         gspWaitForVBlank();
     }
-    disconnectLive();if(ssl)sslcExit();
-    json_decref(catalog);
+    resetNavigation();disconnectLive();if(ssl)sslcExit();
+    json_decref(catalog);freeProjects();
     if(node)ts3ds_close(node);
     if(net)socExit();
     free(buf);gfxExit();return 0;
 }
-
+#endif

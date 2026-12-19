@@ -6,6 +6,8 @@ libts3ds-*/
 *.state*
 *.key
 *.cfg
+*.cfg.*
 __pycache__/
 *.zip
 *.tar.gz
+sim/out/
