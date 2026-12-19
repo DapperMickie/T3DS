@@ -2,7 +2,7 @@
 
 [Open the playable version](https://dappermickie.github.io/T3DS/#thread) or open [the single HTML file](../docs/index.html) locally in a modern browser. It contains the client, the sample data and a test font. It makes no requests to a T3 server. The examples menu resets the simulator and presses a sequence of buttons from [scenes.json](scenes.json).
 
-Both the WebAssembly viewer and the desktop shell compile [the same client](../main.c) in `T3DS_SIM` mode. Drawing, hit testing, navigation, page transitions and confirmation flows use the app code. The simulated server, SD card, QR scan, voice transcript and preview images are fixtures. Some actions reset on refresh. No real command, credential, upload or account is involved.
+Both the WebAssembly viewer and the desktop shell compile [the same client](../src/main.c) in `T3DS_SIM` mode. Drawing, hit testing, navigation, page transitions and confirmation flows use the app code. The simulated server, SD card, QR scan, voice transcript and preview images are fixtures. Some actions reset on refresh. No real command, credential, upload or account is involved.
 
 ## Controls
 

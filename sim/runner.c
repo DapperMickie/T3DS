@@ -3,7 +3,7 @@
 #ifndef T3DS_WEB
 #define T3DS_TEST_HTTP
 #endif
-#include "../main.c"
+#include "../src/main.c"
 CFNT_s *g_sharedFont; static CFNT_s font; static TGLP_s tg; static charWidthInfo_s cw[95];
 static u8 sheet[16+95*3+256*512/2];
 Result fontEnsureMapped(void){

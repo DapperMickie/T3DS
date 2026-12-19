@@ -3,11 +3,12 @@ TS = libts3ds-0.1.0-3ds
 PORT = $(DEVKITPRO)/portlibs/3ds
 CTRU = $(DEVKITPRO)/libctru
 ARCH = -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
+CPPFLAGS += -I. -I$(PORT)/include -I$(TS)/include -I$(CTRU)/include
 all: T3DS.3dsx
 
 QR = $(wildcard third_party/quirc/*.c)
-T3DS.elf: main.c $(wildcard *.h) $(QR) $(wildcard third_party/quirc/*.h) roots.inc Makefile
-	$(CC) $(ARCH) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -I$(PORT)/include -I$(TS)/include -I$(CTRU)/include -specs=3dsx.specs -Wl,--gc-sections $< $(QR) -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -lwslay -ljansson -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -ljpeg -lpng -lz -lctru -lm -o $@
+T3DS.elf: src/main.c $(wildcard src/*.h) $(QR) $(wildcard third_party/quirc/*.h) src/roots.inc Makefile
+	$(CC) $(ARCH) $(CPPFLAGS) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -specs=3dsx.specs -Wl,--gc-sections $< $(QR) -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -lwslay -ljansson -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -ljpeg -lpng -lz -lctru -lm -o $@
 
 T3DS.smdh: assets/t3.png Makefile
 	smdhtool --create "T3DS" "T3 Code over Tailscale" "DapperMickie" assets/t3.png $@
