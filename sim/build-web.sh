@@ -1,0 +1,21 @@
+#!/bin/sh
+# Usage: ZIG=/path/to/zig sh build-web.sh /path/to/jansson-2.14/src
+set -eu
+src=${1:?Pass the Jansson 2.14 src directory}
+mkdir -p out
+sed -e 's/@json_inline@/inline/g' -e 's/@json_have_long_long@/1/g' \
+    -e 's/@json_have_[a-z_]*@/0/g' "$src/jansson_config.h.in" > out/jansson_config.h
+cat > out/jansson_private_config.h <<'EOF'
+#define HAVE_STDINT_H 1
+#define HAVE_INTTYPES_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_STDLIB_H 1
+#define HAVE_STRING_H 1
+#define HAVE_STRTOLL 1
+#define HAVE_SNPRINTF 1
+#define HAVE_VSNPRINTF 1
+#define HAVE_STDARG_H 1
+EOF
+"${ZIG:-zig}" cc -target wasm32-wasi -mexec-model=reactor -Os -flto -Wl,--strip-all \
+    -Iinclude -Iout -I"$src" -DHAVE_CONFIG_H=1 -DT3DS_WEB=1 -std=gnu11 \
+    runner.c "$src"/*.c -o out/t3ds.wasm

@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="description" content="Try the T3DS homebrew client with offline projects, conversations, usage, Git and remote machines.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>T3DS • Offline simulator</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:var(--foreground,#33353c);font:14px var(--font-sans,system-ui,sans-serif)}
+main{margin:auto;max-width:614px}
+main:focus{outline:none}
+.instruments,.info,.hotkeys,.tiny,button,.upper,.lower,.grips,.hinge{display:flex;align-items:center}
+.info,.hotkeys{justify-content:space-between;gap:8px;line-height:1.55;flex-wrap:wrap}
+.info{margin-bottom:12px}
+.tiny{gap:7px;font-size:12px;font-weight:500;opacity:.87}
+.tiny:before{content:"";width:6px;height:6px;background:var(--success,#34b888);border-radius:50%}
+button{color:inherit;font:inherit;justify-content:center;cursor:pointer;background:none;border:0;padding:0;touch-action:manipulation}
+button:focus-visible,canvas:focus-visible{outline:2px solid var(--ring,#878fff);outline-offset:3px}
+#explore {font:inherit;font-size:12px;min-width:105px;max-width:39%;margin-left:auto;color:inherit;background:var(--secondary,#eee);border:1px solid var(--border,#dedee4);border-radius:8px;padding:4px 7px;cursor:pointer}
+#explore option{background:var(--background,#fff);color:var(--foreground,#202127)}
+@media(max-width:500px){.sample-text{display:none}.tiny{font-size:11px}}
+#reset{font-size:12px;gap:6px;min-height:26px;padding:3px 11px;background:var(--secondary,#eee);border:1px solid var(--border,#dedee4);border-radius:9px}
+.device{color-scheme:dark;user-select:none;-webkit-user-select:none;position:relative;color:#e0e1e9;--case:#282a32;--edge:#13151a;--rim:#41434c;--surface:#262931}
+.upper,.lower{position:relative;justify-content:center;background:linear-gradient(130deg,#30323a,#21232a 68%,#24262f);box-shadow:inset 0 1px 1px #ffffff38,inset 0 -3px 3px #0006,0 1px 2px #0002;border:1px solid var(--edge)}
+.upper{height:294px;border-radius:33px 33px 16px 16px;background:linear-gradient(125deg,#22242b,#131419 80%);padding:30px 0 18px}
+.upper:before{content:"";width:6px;height:6px;background:#1a2038;border-radius:50%;box-shadow:0 0 0 3px #07090e,0 0 1px 4px #34353d;position:absolute;top:12px;left:calc(50% - 3px)}
+.upper:after{content:"";position:absolute;left:12px;top:14px;right:12px;height:2px;border-radius:4px;box-shadow:inset 3px 0 #353740,inset -3px 0 #353740}
+.speaker{position:absolute;top:44%;width:24px;height:35px;background:radial-gradient(circle,#080910 1.8px,#33343d 2px,transparent 2.7px) 50% 50%/11px 11px}
+.speaker.l{left:6.4%}.speaker.r{right:6.4%}
+canvas{display:block;max-width:100%;height:auto;outline:6px solid #060708;border-radius:3px;background:#0d0e10;box-shadow:0 0 1px 7px #373842;image-rendering:auto}
+#lower{touch-action:none;cursor:pointer}
+.hinge{height:16px;justify-content:space-between;border-radius:9px;background:linear-gradient(#15161b,#343540 19%,#24252c 50%,#111217);margin:0 7px;box-shadow:0 0 0 1px #181920;z-index:2;position:relative}
+.hinge:before,.hinge:after{content:"";width:9%;height:100%;background:linear-gradient(#373842,#23242d 35%,#181920);border:1px solid #101116;border-radius:6px}
+.hinge i{font-size:9px;font-weight:700;color:#91929f;letter-spacing:1.6px;font-style:normal}
+.lower{height:306px;border-radius:14px 14px 34px 34px;padding-top:5px}
+.grips{position:absolute;top:10px;justify-content:space-between;width:100%;padding:0 16px;pointer-events:none}
+.grips>div{display:flex;gap:7px}
+.physical{font-size:12px;font-weight:600;background:linear-gradient(140deg,#414450,#262830 80%);border:1px solid #13151c;border-radius:8px;box-shadow:inset 0 1px #ffffff2d,0 2px 2px #0008;min-height:28px;min-width:40px;pointer-events:auto}
+.device button:hover,.device button.on{filter:brightness(1.38)}
+.device button:active,.device button.on{transform:translateY(1px);box-shadow:inset 1px 2px 4px #1117}
+.pad,.face{width:103px;height:103px;position:absolute;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);place-items:stretch}
+.pad{left:20px;bottom:30px;gap:0;filter:drop-shadow(0 2px 2px #0e0e10)}
+.face{right:18px;top:80px;gap:1px}
+.pad button,.pad i{background:#121318;color:#777987;border:1px solid #0008;box-shadow:inset 0 1px #ffffff14;font-size:12px}
+.pad button{border-radius:5px}
+.pad i{border-radius:4px;background:radial-gradient(circle,#1e2027 34%,#131419 36% 41%,#0d0f15 45%);border:0;box-shadow:none}
+.face button{border-radius:50%;min-width:0;font:700 15px var(--font-sans,system-ui,sans-serif);background:linear-gradient(150deg,#2c2d34,#18191e 70%);border:1px solid #0b0c0f;box-shadow:0 2px 3px #08080b,inset 0 1px 1px #4e5057}
+[data-key=a]{color:#ff8587}[data-key=b]{color:#fbd26d}[data-key=x]{color:#85b9ff}[data-key=y]{color:#6ad7a5}
+.joy{position:absolute;top:58px;left:29px;height:82px;width:82px;border-radius:50%;background:radial-gradient(circle,#7a7c84 8%,#8e9198 49%,#b5b8bf 54%,#44454e 56%,#13151b 61%);box-shadow:0 1px 1px #555864,inset 0 3px 5px #090a0d;touch-action:none}
+.joy button{position:absolute;height:34%;width:34%;font-size:12px;color:#44464f}
+.joy button:active{border-radius:50%}
+.joy [data-key=cup]{left:33%;top:9%}.joy [data-key=cdown]{left:33%;bottom:9%}.joy [data-key=cleft]{top:33%;left:9%}.joy [data-key=cright]{top:33%;right:9%}
+.select{position:absolute;right:31px;bottom:50px;width:79px;letter-spacing:1px;font-size:10px}
+.hotkeys{font-size:12px;justify-content:center;gap:6px 16px;padding:13px 0 3px;color:var(--muted-foreground,#737680)}
+kbd{font:600 11px var(--font-mono,monospace);color:var(--foreground,#30333c);padding:3px 5px;background:var(--secondary,#eee);border:1px solid var(--border,#d6d7da);border-radius:5px}
+#entry{position:absolute;z-index:4;bottom:34px;left:50%;transform:translateX(-50%);width:min(310px,96%);padding:16px;background:#20212a;color:#eee;border-radius:12px;box-shadow:0 0 0 2px #535462}
+#entry[hidden]{display:none}
+#entry input{width:100%;margin:12px 0;padding:10px;border:1px solid #616471;background:#15161b;color:#fff;border-radius:6px}
+#entry button{padding:6px 10px;background:#373847;border-radius:6px}
+#entry button:last-of-type{background:#b3baff;color:#111}
+#entry div{display:flex;justify-content:space-between}
+#failure{color:var(--destructive,#c00)}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme]){color-scheme:dark;--background:#191a20;--foreground:#ebebef;--secondary:#272831;--border:#40414a;--muted-foreground:#abaeba}
+}
+@media(min-height:760px){main{margin-top:clamp(0px,5vh,50px)}}
+@media(max-width:610px){
+.device{max-width:456px;margin:auto}.speaker{display:none}
+.upper{height:auto;padding:28px 14px 19px}
+.lower{height:auto;padding:19px 13px 133px}
+.grips{top:auto;bottom:10px;padding:0 8px;justify-content:center}
+.grips>div{gap:4px}.grips>div+div{margin-left:4px}
+.grips button{min-width:33px}
+.pad,.face{top:auto;bottom:18px;width:92px;height:92px}
+.pad{left:8px}.face{right:8px}
+.joy{inset:auto auto 45px calc(50% - 31px);height:62px;width:62px}
+.select{right:9px;bottom:108px;min-height:20px;width:64px}
+#entry{bottom:165px}.hotkeys{display:none}
+}
+</style></head>
+<body>
+<main tabindex="0">
+<div class="info"><span class="tiny">Offline demo<span class="sample-text"> · Sample data</span></span><select id="explore" aria-label="Jump to an example"></select><button id="reset">↺ &nbsp; Reset</button></div>
+<div class="device">
+<div class="upper">
+<i class="speaker l"></i><canvas id="upper" width="400" height="240" aria-label="Top display"></canvas><i class="speaker r"></i>
+</div>
+<div class="hinge"><i>T3DS</i></div>
+<div class="lower">
+<div class="grips">
+<div><button data-key="l" class="physical" title="Previous tab (Q)">L</button><button data-key="zl" class="physical" title="Find (F)">ZL</button></div>
+<div><button data-key="zr" class="physical" title="Sample dictation (V)">ZR</button><button data-key="r" class="physical" title="Next tab (E)">R</button></div>
+</div>
+<div class="joy" title="Scroll or page through the conversation">
+<button data-key="cup" aria-label="Scroll up">▴</button><button data-key="cleft" aria-label="Page up">◂</button>
+<button data-key="cright" aria-label="Page down">▸</button><button data-key="cdown" aria-label="Scroll down">▾</button>
+</div>
+<div class="pad">
+<span></span><button data-key="up" aria-label="Up">▲</button><span></span>
+<button data-key="left" aria-label="Left">◀</button><i></i><button data-key="right" aria-label="Right">▶</button>
+<span></span><button data-key="down" aria-label="Down">▼</button><span></span>
+</div>
+<canvas id="lower" width="320" height="240" tabindex="0" aria-label="Touchscreen. Tap to open or drag to scroll."></canvas>
+<div class="face">
+<span></span><button data-key="x">X</button><span></span><button data-key="y">Y</button>
+<span></span><button data-key="a">A</button><span></span><button data-key="b">B</button><span></span>
+</div>
+<button class="select physical" data-key="select">SELECT</button>
+</div>
+<form id="entry" hidden><label for="draft"></label><input id="draft" maxlength="500" autocomplete="off"><div><button id="cancel" type="button">Cancel</button><button type="submit">Confirm</button></div></form>
+</div>
+<div id="failure" hidden></div>
+<div class="hotkeys"><span><kbd>Q E</kbd> Tabs</span><span><kbd>↑ ↓ ← →</kbd> Move</span><span><kbd>A B</kbd> Open / back</span><span><kbd>W S</kbd> Scroll chat</span><span><kbd>F</kbd> Find</span></div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s), form=$("#entry"), draft=$("#draft");
+const decode=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+let io,compiled,chars,pressed,last=0;
+const displays=[$("#upper"),$("#lower")].map(c=>c.getContext('2d',{alpha:false}));
+const wasi={
+  clock_time_get:(_,prec,p)=>{new DataView(io.memory.buffer).setBigUint64(p,BigInt(Date.now())*1000000n,true);return 0},
+  random_get:(p,n)=>{crypto.getRandomValues(new Uint8Array(io.memory.buffer,p,n));return 0},
+  fd_prestat_get:()=>8,fd_prestat_dir_name:()=>8,proc_exit:code=>{throw Error("Simulator stopped ("+code+")")}
+};
+function showError(error){$("#failure").hidden=false;$("#failure").textContent=String(error)}
+function boot(){
+  form.hidden=true;pressed=false;
+  io=new WebAssembly.Instance(compiled,{wasi_snapshot_preview1:wasi}).exports;
+  io._initialize();
+  new Uint8Array(io.memory.buffer,io.fontSheet(),chars.length).set(chars);
+  io.boot();paint();
+}
+function paint(){
+  displays.forEach((ctx,i)=>{
+    const w=ctx.canvas.width,pixels=new Uint16Array(io.memory.buffer,io.pixels(i),w*240),frame=ctx.createImageData(w,240);
+    const data=frame.data;
+    let offset=0;
+    for(let y=0;y<240;y++)for(let x=0;x<w;x++){
+      const c=pixels[x*240+239-y];
+      data[offset++]=(c>>11)*255/31;
+      data[offset++]=((c>>5)&63)*255/63;
+      data[offset++]=(c&31)*255/31;
+      data[offset++]=255;
+    }
+    ctx.putImageData(frame,0,0);
+  });
+}
+function put(ptr,value,cap){
+ const buffer=new Uint8Array(io.memory.buffer,ptr,cap);
+ buffer.fill(0);new TextEncoder().encodeInto(value,buffer.subarray(0,-1));
+}
+function get(ptr){
+ const buffer=new Uint8Array(io.memory.buffer,ptr);
+ return new TextDecoder().decode(buffer.subarray(0,buffer.indexOf(0)));
+}
+function send(key,x=0,y=0){
+  if(!io||!form.hidden)return;
+  put(io.keyBuffer(),key,64);
+  const t=Date.now();io.dispatch(x,y,Math.min(30000,t-last));last=t;
+  paint();
+  if(io.promptTitle()){
+    form.querySelector("label").textContent=get(io.promptTitle());
+    draft.value=get(io.initialText());form.hidden=false;draft.focus();
+  }
+}
+form.onsubmit=e=>{
+  e.preventDefault();put(io.textBuffer(),draft.value,512);
+  form.hidden=true;send(draft.value?"submit":"cancel");$("main").focus({preventScroll:true})
+};
+$("#cancel").onclick=()=>{form.hidden=true;send("cancel");$("main").focus({preventScroll:true})};
+// Every example walks the normal UI, starting from the same offline fixtures.
+const scenes={{SCENES}}, explore=$("#explore");
+for(const [id,[name]] of Object.entries(scenes))explore.add(new Option(name,id));
+function scene(id){
+  if(!Object.hasOwn(scenes,id))id="projects";
+  explore.value=id;
+  if(!compiled)return;
+  boot();
+  for(const part of scenes[id][1].split(" ").filter(Boolean)){
+    const tap=/^tap(\d+),(\d+)$/.exec(part);
+    if(tap){send("hold",+tap[1],+tap[2]);send("release");continue}
+    const [,key,n]=/^([a-z]+)(\d*)$/.exec(part);
+    for(let i=0;i<Number(n||1);i++)send(key);
+  }
+  $("main").focus({preventScroll:true})
+}
+function jump(id){
+  try{history.replaceState(null,"","#"+id)}catch(e){/* Sandboxed viewer. */}
+  scene(id);
+}
+explore.onchange=()=>jump(explore.value);
+$("#reset").onclick=()=>jump("projects");
+window.addEventListener("hashchange",()=>scene(location.hash.slice(1)));
+const map={q:"l",e:"r",f:"zl",v:"zr",w:"cup",s:"cdown",pageup:"cleft",pagedown:"cright",
+  enter:"a",escape:"b",t:"select",arrowup:"up",arrowdown:"down",arrowleft:"left",arrowright:"right"};
+document.addEventListener("keydown",ev=>{
+ if(!form.hidden){if(ev.key==="Escape")$("#cancel").click();return}
+ if(ev.altKey||ev.ctrlKey||ev.metaKey||ev.target===explore)return;
+ if(ev.key==="Enter"&&ev.target.tagName==="BUTTON")return;
+ const key=ev.key.toLowerCase(),name=map[key]||key,el=$('[data-key="'+name.replace(/[^a-z]/g,"")+'"]');
+ if(!el||el.dataset.key!==name||ev.repeat&&!/^(c?(up|down|left|right))$/.test(name))return;
+ ev.preventDefault();el.classList.add("on");
+ setTimeout(()=>el.classList.remove("on"),115);send(name);
+});
+for(const button of document.querySelectorAll("[data-key]")){
+ let delay,repeat;
+ const stop=()=>{clearTimeout(delay);clearInterval(repeat)};
+ button.onpointerdown=e=>{
+    e.preventDefault();stop();
+    button.setPointerCapture(e.pointerId);
+    const key=button.dataset.key;send(key);
+    if(/^(c?(up|down|left|right))$/.test(key))
+      delay=setTimeout(()=>{repeat=setInterval(()=>send(key),95)},350);
+ };
+ button.onpointerup=button.onlostpointercapture=button.onpointercancel=stop;
+ button.onclick=e=>{if(e.detail===0)send(button.dataset.key)};
+}
+const panel=$("#lower");
+function hold(e){
+ const b=panel.getBoundingClientRect();
+ const x=Math.floor((e.clientX-b.left)*320/b.width),y=Math.floor((e.clientY-b.top)*240/b.height);
+ send("hold",Math.max(0,Math.min(319,x)),Math.max(0,Math.min(239,y)));
+}
+panel.onpointerdown=e=>{
+ e.preventDefault();panel.setPointerCapture(e.pointerId);pressed=e.pointerId;hold(e);
+};
+panel.onpointermove=e=>{if(pressed===e.pointerId)hold(e)};
+panel.onpointerup=panel.onpointercancel=e=>{
+ if(pressed!==e.pointerId)return;pressed=false;send("release");
+};
+(async()=>{
+ const uncompress=async v=>new Uint8Array(await new Response(new Blob([decode(v)]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+ const [module,bitmap]=await Promise.all([uncompress("{{WASM}}"),uncompress("{{FONT}}")]);
+ chars=bitmap;compiled=await WebAssembly.compile(module);scene(location.hash.slice(1));
+})().catch(showError);
+</script>
+<!-- {{NOTICES}} -->
+</body></html>
