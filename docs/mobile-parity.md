@@ -1,6 +1,6 @@
 # T3DS and T3 Code for mobile
 
-T3DS 0.6.0 is a native remote client for Nintendo 3DS. This comparison uses T3 Code’s mobile UI and server contracts at revision `3e44f729a7`. The console joins Tailscale directly. Tasks, tools, browsers, emulators and terminals run on the chosen computer. Feature availability depends on the host version, permissions and installed services.
+T3DS 0.6.1 is a native remote client for Nintendo 3DS. This comparison uses T3 Code’s mobile UI and server contracts at revision `3e44f729a7`. The console joins Tailscale directly. Tasks, tools, browsers, emulators and terminals run on the chosen computer. Feature availability depends on the host version, permissions and installed services.
 
 [Try the two-screen demo](https://dappermickie.github.io/T3DS/#live) · [Install and pair](../README.md#pair-a-computer) · [Controls](../README.md#controls)
 

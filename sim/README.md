@@ -57,7 +57,9 @@ The test suite includes large and malformed responses, synthetic pair links, a f
 
 Run `make -C sim test-wire` from the root to exercise the native WebSocket and image decoders with a local in-memory transport. Install development headers and libraries for wslay, mbedTLS 2.x, libjpeg and libpng in addition to the desktop dependencies. The checks cover fragmented handshakes, frame acknowledgements, JPEG and PNG decoding, remote input and permission changes.
 
-[The camera test](camera-wire.c) feeds changing 640 × 480 frames to the native viewfinder through stand-ins for the console camera service. A QR code appears while the opening button stays held. A different frame arrives before the shutter press. The test checks that quirc decodes the displayed frame only after a new press, then checks a missed scan, touch cancellation, retaking a photo, the saved JPEG’s color, timeouts and cleanup. The actual sensor, exposure and display timing still need hardware testing.
+[The camera test](camera-wire.c) runs the native capture worker on a separate thread. A [simulated camera service](camera-service.h) supplies changing 640 × 480 frames. It stalls the second frame, interrupts a partial transfer and delivers 128 frames while the UI is paused. The test checks that the worker restarts capture, displays the latest complete frame and offers an in-place retry after repeated failures.
+
+The test also holds the button that opened the camera, displays a QR code and queues a different frame before a fresh shutter press. It checks which frame quirc decodes, touch cancellation, photo retakes, JPEG color and cleanup. The actual sensor, exposure and display timing still need hardware testing.
 
 ## Browser build
 
