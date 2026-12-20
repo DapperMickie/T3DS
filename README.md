@@ -22,11 +22,11 @@ The Projects and Threads lists follow the connected host, even with no conversat
 | :---: | :---: | :---: |
 | [![Conversation on the two 3DS screens](docs/screenshots/thread.png)](https://dappermickie.github.io/T3DS/#thread) | [![Running a tool on the two 3DS screens](docs/screenshots/activity.png)](https://dappermickie.github.io/T3DS/#activity) | [![Streaming reply on the two 3DS screens](docs/screenshots/stream.png)](https://dappermickie.github.io/T3DS/#stream) |
 
-**New in 0.6** · Try the [live keyboard](https://dappermickie.github.io/T3DS/#keys), [device controls](https://dappermickie.github.io/T3DS/#touch) or [QR viewfinder](https://dappermickie.github.io/T3DS/#pairing). Each demo opens at the relevant screen. Tap **Scan QR** to see how T3DS asks you to review a pairing.
+**New in 0.6** · Try the [live keyboard](https://dappermickie.github.io/T3DS/#keys), [emulator controls](https://dappermickie.github.io/T3DS/#touch) or [QR viewfinder](https://dappermickie.github.io/T3DS/#pairing). Each demo opens at the relevant screen. Tap **Scan QR** to see how T3DS asks you to review a pairing.
 
-| Terminal keyboard | Control a device | Pair by QR |
+| Terminal keyboard | Control an emulator | Pair by QR |
 | :---: | :---: | :---: |
-| [![Terminal keyboard on the two 3DS screens](docs/screenshots/keys.png)](https://dappermickie.github.io/T3DS/#keys) | [![Control a device on the two 3DS screens](docs/screenshots/touch.png)](https://dappermickie.github.io/T3DS/#touch) | [![Pair by QR on the two 3DS screens](docs/screenshots/pairing.png)](https://dappermickie.github.io/T3DS/#pairing) |
+| [![Terminal keyboard on the two 3DS screens](docs/screenshots/keys.png)](https://dappermickie.github.io/T3DS/#keys) | [![Control an emulator on the two 3DS screens](docs/screenshots/touch.png)](https://dappermickie.github.io/T3DS/#touch) | [![Pair by QR on the two 3DS screens](docs/screenshots/pairing.png)](https://dappermickie.github.io/T3DS/#pairing) |
 
 <details>
 <summary>Read Markdown, view attachments, open apps and listen to a reply</summary>
@@ -120,9 +120,9 @@ Use **PRs** or **Issues** to switch repositories, read a discussion, check a bui
 </details>
 
 <details>
-<summary>Browse files, review changes and control a remote machine</summary>
+<summary>Browse files, review changes and work in a terminal</summary>
 
-Press **Right → Files, Git & terminal** on a thread. Choose **Terminal** to attach to a shell, **Browser previews** for a server tab or **Devices** for a connected emulator or simulator.
+Press **Right → Files, Git & terminal** on a thread to open Files, Local changes, Branches & worktrees or Terminal.
 
 | Workspace | File editor | Local changes |
 | :---: | :---: | :---: |
@@ -136,9 +136,20 @@ Press **Right → Files, Git & terminal** on a thread. Choose **Terminal** to at
 | :---: | :---: |
 | [![Live terminal on the two 3DS screens](docs/screenshots/terminal.png)](https://dappermickie.github.io/T3DS/#terminal) | [![Zoomed terminal on the two 3DS screens](docs/screenshots/zoom.png)](https://dappermickie.github.io/T3DS/#zoom) |
 
-| Control a browser | Device preview |
+</details>
+
+<details>
+<summary>Preview a browser tab or emulator</summary>
+
+Press **Right** on a thread. Choose **Browser previews** for a server tab or **Emulator previews** for an Android emulator or iOS simulator.
+
+| Preview shortcuts | Emulator previews |
 | :---: | :---: |
-| [![Control a browser on the two 3DS screens](docs/screenshots/browser.png)](https://dappermickie.github.io/T3DS/#browser) | [![Device preview on the two 3DS screens](docs/screenshots/device.png)](https://dappermickie.github.io/T3DS/#device) |
+| [![Browser previews and Emulator previews in thread actions](docs/screenshots/previews.png)](https://dappermickie.github.io/T3DS/#previews) | [![Emulator previews on the two 3DS screens](docs/screenshots/emulators.png)](https://dappermickie.github.io/T3DS/#emulators) |
+
+| Control a browser | Watch an emulator |
+| :---: | :---: |
+| [![Control a browser on the two 3DS screens](docs/screenshots/browser.png)](https://dappermickie.github.io/T3DS/#browser) | [![Watch an emulator on the two 3DS screens](docs/screenshots/device.png)](https://dappermickie.github.io/T3DS/#device) |
 
 </details>
 
@@ -181,7 +192,7 @@ Press **SELECT** to open Settings. Pick the startup tab, adjust how you type, ch
 1. **On your computer**, start T3 Code and allow its HTTP server to listen on its Tailscale IPv4 address. Check the port and restrict access to trusted devices using the firewall and your tailnet policy. Open the pairing QR in T3 Code or run `t3 pair`.
 2. **On the SD card**, put [T3DS.3dsx](https://github.com/DapperMickie/T3DS/releases/latest/download/T3DS.3dsx) in `/3ds/T3DS/`. The optional CIA uses the same configuration folder. When upgrading, keep your existing configuration and `node.state`.
 3. **First tailnet registration only** — Put a one-use, non-ephemeral [Tailscale auth key](https://login.tailscale.com/admin/settings/keys) in `/3ds/T3DS/auth.key`. Check the system clock and launch T3DS. Remove `auth.key` once the console has joined and saved `node.state`.
-4. **On the 3DS**, press **SELECT → Environments → X → Scan pairing QR**. With no saved machines, start at **Add environment**. Frame all four corners on the upper screen. Press **A** or **R**, or tap **Scan QR**. A failed scan leaves the camera open. **B** cancels. You can also choose **Enter a pairing code**.
+4. **On the 3DS**, press **SELECT → Environments → X → Scan pairing QR**. With no saved machines, start at **Add environment**. Aim using the live view on the upper screen. When all four corners are visible, press **A** or **R**, or tap **Scan QR**. A missed scan leaves the viewfinder open. T3DS restarts interrupted capture automatically. If the camera remains paused, tap **Retry camera**. **B** cancels. You can also choose **Enter a pairing code**.
 5. **Review the destination**. If the QR contains a hostname, LAN address or HTTPS URL, enter that same computer’s Tailscale IPv4 and direct T3 HTTP port. Check the name, address and **Permissions** before choosing **Pair & switch**. The default profile can edit files and operate terminals. Choose **Settings** or **Admin** only if you need additional host permissions. If prompted, approve on the computer and choose **Check approval** on the handheld.
 
 Save up to **eight environments**. Press **A** to switch, or **Right** on a saved machine to manage it. Scanning the same paired address and port again lets you replace its session. Forgetting a machine removes the local profile. Revoke its session on the host to disable access.
@@ -236,9 +247,9 @@ Choose **Terminal → a shell → Live keyboard** for immediate keystrokes. **X*
 
 The display follows the existing terminal size. **Resize shared PTY** affects everyone attached to that shell. T3DS asks before changing it.
 
-### Control a device
+### Control an emulator
 
-Choose **Devices → a running device → Control on 3DS**. Tap or drag on the lower display. **X** types, **A** sends Enter, **L** sends Back or Escape, **R** goes Home and **B** leaves control. **Watch device** only requests screenshots. Device input needs a compatible Android emulator or iOS simulator service on the host.
+Select a thread and press **Right → Emulator previews**. Choose a running emulator or simulator, then **Control on 3DS**. Tap or drag on the lower display. **X** types, **A** sends Enter, **L** sends Back or Escape, **R** goes Home and **B** leaves control. **Watch preview** only requests screenshots. Device input needs a compatible Android emulator or iOS simulator service on the host.
 
 ### Control a browser on the host
 
@@ -277,7 +288,7 @@ Tap **Mic** in a thread or press **ZR** on New 3DS. Record up to 30 seconds. Pre
 
 The client targets T3’s orchestration protocol 2. Some operations can pause input while waiting for the host. If a send times out, check the thread before retrying.
 
-- Browser control requires a compatible server tab and permission. Device previews use periodic screenshots. Local terminal history is bounded to 600 lines and 1.5 MiB. Large shell windows may require panning.
+- Browser control requires a compatible server tab and permission. Emulator previews use periodic screenshots. Local terminal history is bounded to 600 lines and 1.5 MiB. Large shell windows may require panning.
 - The editor works with complete text files up to 256 KiB. It checks for changes before saving, but another writer can still race the save.
 - App documents use the host browser. Apps that require a phone’s embedded runtime or a full MCP Apps message bridge can need the original client.
 - The simulator covers navigation, streaming, the camera shutter, terminal input, remote previews and confirmations. Live integration checks use read-only calls. Camera hardware, audio, HOME delivery and input latency depend on the console and host.

@@ -143,6 +143,7 @@ static void workspaceRows(Page *p){
             action(W_AREA,"Files, Git & terminal");
             action(W_SEND,"Reply options");
             action(W_BROWSE,"Browser previews");
+            action(W_DEVICES,"Emulator previews");
             action(W_ORGANIZE,"Organize thread");
             action(W_HUB,"Goals, agents & handoff");
             if(IS(a,"open")){
@@ -166,7 +167,7 @@ static void workspaceRows(Page *p){
     case WORK_AREA:
         rowName(p,"Workspace","");
         action(W_FILES,"Files");action(W_DIFF,"Local changes");action(W_BRANCH,"Branches & worktrees");
-        action(W_TERMINAL,"Terminal");action(W_BROWSE,"Browser previews");action(W_DEVICES,"Devices");
+        action(W_TERMINAL,"Terminal");
         break;
     case ORGANIZE:
         rowName(p,"Organize","");

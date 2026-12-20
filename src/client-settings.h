@@ -69,7 +69,7 @@ static void clientText(Page *p){
     case CS_PREDICT:description="Use system keyboard suggestions in messages. Applies to supported console languages.";break;
     case CS_SPEECH:description="Choose the host voice, language and playback speed for Read aloud.";break;
     case CS_DATASHEET:description="Review the drafts and notifications held on this console.";break;
-    case CS_ABOUT:description="T3DS 0.6 runs on your 3DS. Your work runs on the selected T3 Code host.";break;
+    case CS_ABOUT:description="T3DS 0.6.1 runs on your 3DS. Your work runs on the selected T3 Code host.";break;
     case CS_CLEAR:description="Remove this list from memory. It won't affect the threads.";break;
     default:description="The selected host sends updates while T3DS is connected. Activity includes recent changes since your last visit.";break;
     }
@@ -113,7 +113,7 @@ static void clientPick(Page *p,int code,int arg,int delta){
         json_decref(drafts);drafts=NULL;activityReset();p->mode=sel=0;
         strcpy(status,"Local drafts and activity cleared");return;
     case CS_ABOUT:showPage(RESULT,json_pack("{s:s,s:s}","title","About T3DS","body",
-        "T3DS 0.6   •   Nintendo 3DS\n\nL / R   Switch tabs\nRight   Open thread actions\nCircle Pad   Scroll the conversation\nZL   Search   •   ZR   Dictate\nY   Refresh   •   SELECT   Settings\nSTART   Close T3DS\n\nYour work runs on the chosen host."));return;
+        "T3DS 0.6.1   •   Nintendo 3DS\n\nL / R   Switch tabs\nRight   Open thread actions\nCircle Pad   Scroll the conversation\nZL   Search   •   ZR   Dictate\nY   Refresh   •   SELECT   Settings\nSTART   Close T3DS\n\nYour work runs on the chosen host."));return;
     case CS_TEST:
         alerts.homeFailed=!homePost("T3DS can send alerts while connected to a host.");
         COPY(status,alerts.homeFailed?"HOME alerts unavailable":"Test notification sent");return;

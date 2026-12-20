@@ -63,7 +63,7 @@ static void machinePageRows(Page *p){
         }
         break;
     case DEVICES:
-        rowName(p,"Devices","");
+        rowName(p,"Emulator previews","");
         EACH(GET(d,"sessions"),i,v)if(!strcmp(tid,str(v,"threadId"))&&*str(v,"deviceId"))
             option(M_DISCONNECT,i,"Disconnect session",str(v,"platform"),str(v,"deviceId"));
         EACH(GET(d,"devices"),i,v)if(*str(v,"id")&&*str(v,"hostId"))
@@ -71,8 +71,8 @@ static void machinePageRows(Page *p){
         if(d)action(M_SCAN,"Discover devices");
         break;
     case REMOTE_DEVICE:
-        rowName(p,"Device","");
-        if(IS(a,"booted")){action(M_VIEW,"Watch device");action(M_CONTROL,"Control on 3DS");}
+        rowName(p,IS(a,"physical")?"Device":!strcmp(str(a,"platform"),"ios")?"iOS simulator":"Android emulator","");
+        if(IS(a,"booted")){action(M_VIEW,"Watch preview");action(M_CONTROL,"Control on 3DS");}
         if(*tid)action(M_CONNECT,IS(a,"booted")?"Connect to thread":"Boot and connect");
         if(IS(a,"booted")){action(M_OPEN_LINK,"Open URL on device");action(M_ROTATE,"Rotate device");action(M_THEME,"Change appearance");action(M_SHAKE,"Shake device");}
         return;
@@ -194,8 +194,19 @@ static void machinePageText(Page *p){
     Page *context=parentKind(CONTEXT);
     if(context)note(str(context->args,"title"),EMPHASIS);
     if(p->kind==DEVICES){
-        pair("Host",str(d,"hostStatus"));note("Discovery can start host tools.",FADED);
-        if(d&&!json_array_size(GET(d,"devices")))note("No devices listed",PLAIN);
+        pair("Host",str(d,"hostStatus"));
+        if(d&&!json_array_size(GET(d,"devices")))note("No devices listed. Choose Discover devices to search the host.",PLAIN);
+        if(sel>=0&&sel<optionCount){
+            Option *selected=&options[sel];
+            if(selected->code==M_DEVICE){
+                v=json_array_get(GET(d,"devices"),selected->arg);
+                gap();note(str(v,"name"),EMPHASIS);
+                pair(!strcmp(str(v,"platform"),"ios")?"iOS":"Android",str(v,"version"));
+                note(IS(v,"booted")?"Open to watch the screen or control it by touch.":"Open to boot and connect to this thread.",FADED);
+                return;
+            }
+            if(selected->code==M_SCAN)note("Discovery can start host tools. You can review before continuing.",FADED);
+        }
     }else if(d&&optionCount==2)note(p->kind==TERMINAL?"No terminals in this thread":"No tabs in this thread",FADED);
     if(p->kind==PREVIEWS&&d){
         gap();note("Live tabs run on your connected computer.",PLAIN);

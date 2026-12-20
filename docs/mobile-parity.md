@@ -1,6 +1,6 @@
 # T3DS and T3 Code for mobile
 
-T3DS 0.6.0 is a native remote client for Nintendo 3DS. This comparison uses T3 Code’s mobile UI and server contracts at revision `3e44f729a7`. The console joins Tailscale directly. Tasks, tools, browsers, emulators and terminals run on the chosen computer. Feature availability depends on the host version, permissions and installed services.
+T3DS 0.6.1 is a native remote client for Nintendo 3DS. This comparison uses T3 Code’s mobile UI and server contracts at revision `3e44f729a7`. The console joins Tailscale directly. Tasks, tools, browsers, emulators and terminals run on the chosen computer. Feature availability depends on the host version, permissions and installed services.
 
 [Try the two-screen demo](https://dappermickie.github.io/T3DS/#live) · [Install and pair](../README.md#pair-a-computer) · [Controls](../README.md#controls)
 
@@ -23,7 +23,7 @@ T3DS 0.6.0 is a native remote client for Nintendo 3DS. This comparison uses T3 C
 | Area | On the 3DS | Limits |
 | --- | --- | --- |
 | [Browser](https://dappermickie.github.io/T3DS/#browser) | Watch a server tab or take control. Navigate, click, scroll, type, select options, handle simple page dialogs, reload and resize. | Desktop-only tabs can open a separate server copy of an HTTP(S) address. Sign-in challenges, file pickers and desktop session state may require the host. |
-| [Devices](https://dappermickie.github.io/T3DS/#touch) | Discover and connect Android emulators or iOS simulators. Watch screenshots or send touch, drag, text and navigation keys. Rotate, change appearance, shake or open a URL. | The host needs a compatible device service. Images refresh periodically, with a faster refresh during control. One touch point. iOS text uses US key positions. |
+| [Emulator previews](https://dappermickie.github.io/T3DS/#emulators) | Press **Right → Emulator previews** on a thread to discover Android emulators or iOS simulators. Watch screenshots or send touch, drag, text and navigation keys. Rotate, change appearance, shake or open a URL. | The host needs a compatible device service. Images refresh periodically, with a faster refresh during control. One touch point. iOS text uses US key positions. |
 | [Terminal](https://dappermickie.github.io/T3DS/#keys) | Attach to a live shell, use a VT grid with colors, cursor movement and alternate screen, zoom, pan and scroll back. Type directly or review a command. | One focused shell. Up to 240 × 100 cells and 600 history lines within 1.5 MiB. Font coverage is limited. Resizing changes the shared terminal. |
 | [Files and Git](https://dappermickie.github.io/T3DS/#workspace) | Browse, search and edit text. Inspect changes, select files, commit, pull, push, compare or switch branches and create worktrees. | Line editor for complete text files up to 256 KiB. Checks before saving reduce conflicts but cannot make a simultaneous edit atomic. |
 | [PRs and issues](https://dappermickie.github.io/T3DS/#prs) | Read discussions, diffs and checks. Open issues and PRs, comment, review, edit and react. | The host generates a new PR’s base, title and description. Long lists and diffs are paged. Boards use explicit refresh. |

@@ -13,15 +13,15 @@
   ],
   "reader": [
     "Read a message",
-    "down a rich right down8 a down a"
+    "down a rich right down9 a down a"
   ],
   "app": [
     "Embedded app",
-    "down a rich right down8 a a"
+    "down a rich right down9 a a"
   ],
   "image": [
     "Image viewer",
-    "down a rich right down8 a down a a"
+    "down a rich right down9 a down a a"
   ],
   "stream": [
     "Streaming reply",
@@ -45,31 +45,31 @@
   ],
   "hub": [
     "Thread activity",
-    "down a right down7 a"
+    "down a right down8 a"
   ],
   "goal": [
     "Thread goal",
-    "down a right down7 a a"
+    "down a right down8 a a"
   ],
   "handoff": [
     "Hand off to a machine",
-    "down a right down7 a down a"
+    "down a right down8 a down a"
   ],
   "guest": [
     "Guest sharing",
-    "down a right down7 a down3 a"
+    "down a right down8 a down3 a"
   ],
   "agent": [
     "Subagent",
-    "down a right down7 a down4 a"
+    "down a right down8 a down4 a"
   ],
   "snooze": [
     "Custom snooze",
-    "down a right down6 a down8 a"
+    "down a right down7 a down8 a"
   ],
   "arrange": [
     "Arrange threads",
-    "down a inbox right down6 a down9 a"
+    "down a inbox right down7 a down9 a"
   ],
   "reply": [
     "Reply & dictation",
@@ -191,17 +191,25 @@
     "Zoomed terminal",
     "down a right down3 a down3 a down a a select"
   ],
+  "previews": [
+    "Preview shortcuts",
+    "down a right down6"
+  ],
+  "emulators": [
+    "Emulator previews",
+    "down a right down6 a"
+  ],
   "browser": [
     "Control a browser",
     "down a right down5 a down a down a"
   ],
   "device": [
-    "Device preview",
-    "down a right down3 a down5 a a a"
+    "Watch an emulator",
+    "down a right down6 a a a"
   ],
   "touch": [
-    "Control a device",
-    "down a right down3 a down5 a a a b down a"
+    "Control an emulator",
+    "down a right down6 a a down a"
   ],
   "workflows": [
     "Workflows",

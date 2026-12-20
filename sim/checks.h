@@ -186,7 +186,7 @@ static void checks(void){
     testEmoji();puts("PASS mobile icon masks, joined emoji, safe wrapping, shortcodes and PR/issue reactions");
     testGit();puts("PASS commits, worktree confirmation, Git progress and premature exit");
     testTerminal();puts("PASS VT grid, colors, alternate screen, scrollback, resizing, keys and write isolation");
-    testMachine();puts("PASS shell stream isolation, terminal input review, device and browser previews");
+    testMachine();puts("PASS terminal isolation and separate browser and emulator preview actions");
     testDevice();puts("PASS Android and iOS control, drag capture, rotation, keyboard and read-only Watch");
     testBrowser();puts("PASS server tab creation, watch, control handoff, tap mapping, scroll, keyboard, viewport and desktop copy");
     testTaskEditor();testWorkflowEditor();puts("PASS task creation, workspace and model selection, webhook filters, workflow documents and conflicts");

@@ -1,19 +1,18 @@
 #pragma once
-/* The viewfinder runs in the regular frame loop. The opening tap or A
+/* The viewfinder displays complete frames only. The opening tap or A
    press must be released before a new press can latch the visible image.
    No QR scan, JPEG encoding or draft change happens during preview. */
 enum { QR_W=640, QR_H=480, QR_BYTES=QR_W*QR_H*2 };
+#ifdef __3DS__
+#include "camera-feed.h"
+#endif
 static struct {
     int owner;
-    bool ready,armed,frozen,touch;
+    bool ready,armed,frozen,touch,failed;
     int button;
     char hint[80];
-    u64 last;
 #ifdef __3DS__
-    u16 *front,*back;
-    Handle event;
-    u32 unit;
-    bool initialized,active,capturing;
+    CameraFeed camera;
 #endif
 } lens;
 #ifdef __3DS__
@@ -74,30 +73,12 @@ static json_t *cameraFrame(const u16 *pixels){
     }
     free(enc);free(photo->data);free(photo);return item;
 }
-static bool startLens(void){
-    lens.front=linearAlloc(QR_BYTES);
-    lens.back=linearAlloc(QR_BYTES);
-    if(!lens.front||!lens.back){strcpy(status,"Low memory for camera");return false;}
-    if(R_FAILED(camInit()))return false;
-    lens.initialized=true;
-    if(R_FAILED(CAMU_SetSize(SELECT_OUT1,SIZE_VGA,CONTEXT_A))||
-       R_FAILED(CAMU_SetOutputFormat(SELECT_OUT1,OUTPUT_RGB_565,CONTEXT_A))||
-       R_FAILED(CAMU_SetFrameRate(SELECT_OUT1,FRAME_RATE_15))||
-       R_FAILED(CAMU_SetAutoExposure(SELECT_OUT1,true))||
-       R_FAILED(CAMU_SetTrimming(PORT_CAM1,false))||
-       R_FAILED(CAMU_GetMaxBytes(&lens.unit,QR_W,QR_H))||!lens.unit||lens.unit>32767||
-       R_FAILED(CAMU_SetTransferBytes(PORT_CAM1,lens.unit,QR_W,QR_H))||
-       R_FAILED(CAMU_Activate(SELECT_OUT1)))return false;
-    lens.active=true;
-    if(R_FAILED(CAMU_ClearBuffer(PORT_CAM1))||R_FAILED(CAMU_StartCapture(PORT_CAM1)))return false;
-    lens.capturing=true;return true;
-}
 static const char *scanVisibleQr(char *out,size_t cap){
     struct quirc *q=quirc_new();
     if(!q||quirc_resize(q,QR_W,QR_H)<0){if(q)quirc_destroy(q);return "Low memory for QR";}
     u8 *gray=quirc_begin(q,NULL,NULL);
     for(int i=0;i<QR_W*QR_H;i++){
-        u16 v=lens.front[i];
+        u16 v=lens.camera.front[i];
         gray[i]=((v>>11)*4+((v>>5)&63)*5+(v&31)*2)>>1;
     }
     const char *error=qrRead(q,out,cap);quirc_destroy(q);
@@ -113,12 +94,7 @@ static const char *scanVisibleQr(char *out,size_t cap){
 #endif
 static void closeViewfinder(void){
 #ifdef __3DS__
-    if(lens.capturing)CAMU_StopCapture(PORT_CAM1);
-    if(lens.active){CAMU_ClearBuffer(PORT_CAM1);CAMU_Activate(SELECT_NONE);}
-    if(lens.event)svcCloseHandle(lens.event);
-    if(lens.initialized)camExit();
-    if(lens.front)linearFree(lens.front);
-    if(lens.back)linearFree(lens.back);
+    cameraClose(&lens.camera);
 #else
     wipeBytes(qrPixels,sizeof qrPixels);
 #endif
@@ -127,7 +103,7 @@ static void closeViewfinder(void){
 static void openViewfinder(int mode){
     if(cameraMode||!currentPage())return;
     status[0]=0;
-    cameraMode=mode;lens.owner=currentPage()->kind;lens.last=osGetTime();
+    cameraMode=mode;lens.owner=currentPage()->kind;
 #ifdef T3DS_SIM
     uint8_t tmp[qrcodegen_BUFFER_LEN_MAX];
     if(mode!=CAM_PHOTO)qrcodegen_encodeText("T3DS demo",tmp,qrPixels,qrcodegen_Ecc_LOW,
@@ -136,28 +112,15 @@ static void openViewfinder(int mode){
 }
 static bool nextViewfinderFrame(void){
 #ifdef __3DS__
-    if(!lens.initialized){
-        if(!startLens())goto fail;
-        lens.last=osGetTime();
-    }
-    if(osGetTime()-lens.last>=6000){strcpy(status,"Camera timed out. Try opening again");goto fail;}
+    if(lens.failed||lens.frozen)return false;
     bool changed=false;
-    if(lens.event){
-        Result r=svcWaitSynchronization(lens.event,0);
-        if(R_DESCRIPTION(r)==RD_TIMEOUT)return false;
-        if(R_FAILED(r))goto fail;
-        svcCloseHandle(lens.event);lens.event=0;
-        lens.last=osGetTime();
-        if(!lens.frozen){
-            GSPGPU_InvalidateDataCache(lens.back,QR_BYTES);
-            u16 *old=lens.front;lens.front=lens.back;lens.back=old;
-            lens.ready=changed=true;
-        }
+    if((!lens.camera.worker&&!cameraStart(&lens.camera))||!cameraPoll(&lens.camera,&changed)){
+        cameraClose(&lens.camera);
+        lens.failed=true;lens.ready=lens.armed=lens.touch=false;lens.button=0;
+        lens.hint[0]=0;return true;
     }
-    if(R_FAILED(CAMU_SetReceiving(&lens.event,lens.back,PORT_CAM1,QR_BYTES,(s16)lens.unit)))goto fail;
+    if(changed)lens.ready=true;
     return changed;
-fail:
-    closeViewfinder();if(!*status)strcpy(status,"Camera unavailable");return true;
 #elif defined(T3DS_SIM)
     if(!lens.ready){lens.ready=true;return true;}
     return false;
@@ -169,7 +132,7 @@ static void takePicture(void){
     if(cameraMode==CAM_PHOTO){
         if(!lens.frozen){lens.frozen=true;lens.armed=false;return;}
 #ifdef __3DS__
-        json_t *photo=cameraFrame(lens.front);
+        json_t *photo=cameraFrame(lens.camera.front);
 #else
         json_t *photo=attachmentItem("camera-demo.jpg",3);putString(photo,"photo","/9j/");
 #endif
@@ -202,7 +165,7 @@ static bool viewfinderInput(u32 keys){
     if(!currentPage()||lens.owner!=currentPage()->kind){closeViewfinder();return true;}
     u32 held=hidKeysHeld();int button=(keys&KEY_B)?-1:0;
     bool redraw=false;
-    if(!lens.armed&&lens.ready&&!((held|keys)&(KEY_A|KEY_L|KEY_R|KEY_TOUCH))){
+    if(!lens.armed&&(lens.ready||lens.failed)&&!((held|keys)&(KEY_A|KEY_L|KEY_R|KEY_TOUCH))){
         lens.armed=true;redraw=true;
     }
     if(keys&KEY_TOUCH){
@@ -222,9 +185,11 @@ static bool viewfinderInput(u32 keys){
         else closeViewfinder();
         return true;
     }
-    if(button>0&&lens.ready&&lens.armed){
+    if(button>0&&lens.armed&&(lens.ready||lens.failed)){
         lens.armed=false;lens.hint[0]=0;
-        takePicture();return true;
+        if(lens.failed)lens.failed=false;
+        else takePicture();
+        return true;
     }
     return nextViewfinderFrame()||redraw;
 }
@@ -235,7 +200,7 @@ static void drawViewfinder(void){
 #ifdef __3DS__
         /* Show the whole 4:3 image without clipping any corner of a QR. */
         for(int y=0;y<240;y++)for(int x=0;x<320;x++)
-            top.frameBuffer[(x+40)*240+239-y]=lens.front[2*y*QR_W+2*x];
+            top.frameBuffer[(x+40)*240+239-y]=lens.camera.front[2*y*QR_W+2*x];
 #else
         box(&top,40,0,320,240,0,0x21c9);
         if(photo){icon(&top,200,101,IC_CAMERA,20,0xffff);centered(&top,60,122,280,24,"Sample photo",BODY,0xffff);}
@@ -251,12 +216,12 @@ static void drawViewfinder(void){
             box(&top,x-(j&1?15:0),y,18,3,0,0xffff);
             box(&top,x,y-(j&2?15:0),3,18,0,0xffff);
         }
-    }else centered(&top,0,96,400,48,"Opening camera…",BODY,SOFT);
+    }else centered(&top,0,96,400,48,lens.failed?"Camera paused":"Opening camera…",BODY,SOFT);
     box(&bottom,0,0,320,240,0,DRAWER);
     icon(&bottom,30,31,photo?IC_CAMERA:IC_QRCODE,20,ACCENT);
     text(&bottom,52,20,lens.frozen?"Review photo":photo?"Camera":cameraMode==CAM_PAIR?"Pair environment":"Import prompt",LARGE,INK,255);
     box(&bottom,14,55,292,1,0,RAISED);
-    centered(&bottom,8,66,304,26,lens.frozen?"Use this photo in the draft?":photo?"Frame your photo on the top screen.":"Keep all four QR corners in view.",BODY,INK);
+    centered(&bottom,8,66,304,26,lens.failed?"No frames received. Retry camera?":lens.frozen?"Use this photo in the draft?":photo?"Frame your photo on the top screen.":"Keep all four QR corners in view.",BODY,INK);
     centered(&bottom,8,95,304,24,lens.frozen?"Nothing has been sent.":"Press A or R, or tap below.",BODY,SOFT);
     if(*lens.hint)centered(&bottom,4,126,312,24,lens.hint,SMALL,RED);
 #ifdef T3DS_SIM
@@ -264,7 +229,7 @@ static void drawViewfinder(void){
 #endif
     box(&bottom,14,161,100,58,12,lens.button<0?ACCENT:RAISED);
     centered(&bottom,14,161,100,58,lens.frozen?"B  Retake":"B  Cancel",BODY,lens.button<0?BG:INK);
-    bool active=lens.ready&&(lens.armed||lens.frozen);
+    bool active=(lens.ready||lens.failed)&&(lens.armed||lens.frozen);
     box(&bottom,122,161,184,58,12,active?(lens.button>0?INK:ACCENT):RAISED);
-    centered(&bottom,122,161,184,58,lens.frozen?"A  Use photo":photo?"A  Take photo":"A  Scan QR",BODY,active?BG:MUTED);
+    centered(&bottom,122,161,184,58,lens.failed?"A  Retry camera":lens.frozen?"A  Use photo":photo?"A  Take photo":"A  Scan QR",BODY,active?BG:MUTED);
 }

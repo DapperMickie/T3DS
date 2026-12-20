@@ -57,7 +57,14 @@ static void testGit(void){
     }
 }
 static void testMachine(void){
-    locateSample();press(KEY_DRIGHT);choose(W_AREA);choose(W_TERMINAL);expectPage(TERMINAL);
+    locateSample();press(KEY_DRIGHT);expectPage(CONTEXT);
+    int browser=indexOf(W_BROWSE,0),emulator=indexOf(W_DEVICES,0);
+    assert(browser>=0&&emulator==browser+1&&indexOf(W_BROWSE,1)<0&&indexOf(W_DEVICES,1)<0);
+    assert(!strcmp(options[emulator].label,"Emulator previews"));
+    choose(W_AREA);expectPage(WORK_AREA);
+    assert(indexOf(W_BROWSE,0)<0&&indexOf(W_DEVICES,0)<0);
+    assert(optionCount==4&&indexOf(W_FILES,0)==0&&indexOf(W_DIFF,0)==1&&indexOf(W_BRANCH,0)==2);
+    choose(W_TERMINAL);expectPage(TERMINAL);
     choose(M_SESSION);expectPage(REMOTE_TERM);assert(*terminalSubscription);
     json_t *e=json_pack("{s:s,s:s,s:[{s:s,s:s,s:s,s:s}]}","_tag","Chunk","requestId",terminalSubscription,"values",
                         "threadId","t1","terminalId","build","type","output","data","Status update");
@@ -66,9 +73,12 @@ static void testMachine(void){
     putString(json_array_get(GET(e,"values"),0),"threadId","t0");receiveRemote(e);json_decref(e);
     assert(strstr(str(terminal,"history"),"Status update"));
     COPY(typed,"Sample only");choose(M_WRITE);expectPage(CONFIRM);press(KEY_B);expectPage(REMOTE_TERM);
-    press(KEY_B);assert(!*terminalSubscription);backTo(WORK_AREA);choose(W_BROWSE);
+    press(KEY_B);assert(!*terminalSubscription);backTo(CONTEXT);choose(W_BROWSE);
     choose(M_TAB);choose(M_VIEW);expectPage(REMOTE_VIEW);assert(preview.active);press(KEY_B);
-    assert(!preview.active);backTo(WORK_AREA);choose(W_DEVICES);choose(M_DEVICE);choose(M_VIEW);
+    assert(!preview.active);backTo(CONTEXT);assert(sel==browser);
+    press(KEY_DDOWN);assert(sel==emulator);press(KEY_A);expectPage(DEVICES);
+    assert(!strcmp(currentPage()->name,"Emulator previews")&&!strcmp(machineThread(),"t0"));
+    choose(M_DEVICE);choose(M_VIEW);
     expectPage(REMOTE_VIEW);assert(preview.active);press(KEY_L);assert(!preview.active&&view==CHAT);
 }
 static void testAutomation(void){
