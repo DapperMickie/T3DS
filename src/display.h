@@ -429,7 +429,7 @@ static void drawRow(int i,int y,int h){
     }
     case R_MENU:{
         const char *name[]={"","","Environments","Start tab","Usage range","Limits","Progress messages","Notifications","Display & input","Host & accounts","Advanced"};
-        static const int ids[]={-1,-1,IC_SERVER,IC_FOLDER,IC_CALENDAR_CLOCK,IC_CHART_BAR,IC_MESSAGE_DOTS,IC_ALERT_CIRCLE,IC_KEYBOARD,IC_USERS,IC_ADJUSTMENTS_HORIZONTAL};
+        static const int ids[]={-1,-1,IC_SERVER,IC_FOLDER,IC_CALENDAR_CLOCK,IC_CHART_BAR,IC_MESSAGE_DOTS,IC_BELL_RINGING,IC_PALETTE,IC_USER_CIRCLE,IC_ADJUSTMENTS_HORIZONTAL};
         icon(&bottom,24,y+h/2,ids[r.t],16,focus?ACCENT:MUTED);
         text(&bottom,41,MID(y,h,BODY),name[r.t],BODY,INK,140);
         rightText(&bottom,279,MID(y,h,BODY),prefValue(r.t),BODY,MUTED,106);
