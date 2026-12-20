@@ -4,8 +4,10 @@ enum {
     W_FIND=1,W_NEW,W_ORGANIZE,W_CHANGE,W_ARCHIVE,W_UNARCHIVE,W_FILES,W_ENTRY,W_CONTENT,W_READ,
     W_HISTORY,W_EARLIER,W_OPTIONS,W_MODEL,W_PLAN,W_APPROVALS,W_PR,W_ISSUES,W_SEND,W_STOP,W_FILE_SEARCH,
     W_OPEN,W_SNOOZE,W_RENAME,W_TERMINAL,W_BRANCH,W_DIFF,W_ADD,W_QUEUE,W_ASK,W_DICTATE,W_FORK,
-    W_TASKS,W_WORKFLOWS,W_BROWSE,W_DEVICES,W_ENV,W_EDIT,W_PIN,W_BACK,W_MORE,W_PREV,W_AREA,W_SETTLE,W_SETTINGS,W_NEW_OPTIONS,W_PROJECT_SETTINGS,W_HISTORY_MORE,W_NEW_PR
+    W_TASKS,W_WORKFLOWS,W_BROWSE,W_DEVICES,W_ENV,W_EDIT,W_PIN,W_BACK,W_MORE,W_PREV,W_AREA,W_SETTLE,W_SETTINGS,W_NEW_OPTIONS,W_PROJECT_SETTINGS,W_HISTORY_MORE,W_NEW_PR,
+    W_HUB,W_CUSTOM_TIME,W_ARRANGE,W_READER
 };
+static void openWorkHub(json_t *a);
 #include "machine-pages.h"
 #include "thread-pages.h"
 #include "source-pages.h"
@@ -14,6 +16,7 @@ enum {
 #include "editor.h"
 #include "project-pages.h"
 #include "pr-create.h"
+#include "thread-tools.h"
 static bool projectScreen(int kind){
     return kind==PROJECT_OPTIONS||kind==PROJECT_ADD||kind==NEW_PROJECT_PATH||kind==PROJECT_ACTIONS;
 }
@@ -110,6 +113,7 @@ static void filePick(Page *p,int code,int arg){
     }else if(code==W_MORE||code==W_PREV){p->index+=code==W_MORE?100:-100;sel=listY=p->scroll=0;}
 }
 static void workspaceRows(Page *p){
+    if(workScreen(p)){workRows(p);return;}
     if(projectScreen(p->kind)){projectPageRows(p);return;}
     if(newPrScreen(p->kind)){prCreateRows(p);return;}
     if(editorScreen(p->kind)){editorRows(p);return;}
@@ -131,6 +135,7 @@ static void workspaceRows(Page *p){
             action(W_SEND,"Reply options");
             action(W_BROWSE,"Browser previews");
             action(W_ORGANIZE,"Organize thread");
+            action(W_HUB,"Goals, agents & handoff");
             if(IS(a,"open")){
                 if(json_is_string(historyCursor))action(W_HISTORY,"Earlier messages");
                 if(runPlan)action(W_PLAN,"Plan");
@@ -160,7 +165,8 @@ static void workspaceRows(Page *p){
         if(IS(a,"snoozed"))action(W_SNOOZE,"Unsnooze");
         else{option(W_SNOOZE,1,"Snooze","1 hour",NULL);option(W_SNOOZE,24,"Snooze","1 day",NULL);}
         action(W_CHANGE,IS(a,"settled")?"Mark active":"Settle");
-        action(W_ASK,"Mark unread");action(W_ARCHIVE,"Archive thread");break;
+        action(W_ASK,"Mark unread");action(W_ARCHIVE,"Archive thread");
+        action(W_CUSTOM_TIME,"Snooze until…");action(W_ARRANGE,"Arrange & group");break;
     case ARCHIVE:
         rowName(p,"Archived threads","");
         EACH(GET(d,"threads"),i,it)option(W_UNARCHIVE,i,str(it,"title"),"Restore",projectName(str(it,"projectId")));
@@ -181,6 +187,7 @@ static void workspaceRows(Page *p){
     }
 }
 static void workspaceText(Page *p){
+    if(workScreen(p)){workText(p);return;}
     if(projectScreen(p->kind)){projectPageText(p);return;}
     if(newPrScreen(p->kind)){prCreateText(p);return;}
     if(editorScreen(p->kind)){editorText(p);return;}
@@ -239,6 +246,7 @@ static void organizeThread(Page *p,int code,int arg){
          archived?str(archived,"title"):str(a,"title"),options[sel].value,true);
 }
 static void workspacePick(Page *p,int code,int arg,int delta){
+    if(workScreen(p)){workPick(p,code,arg,delta);return;}
     if(projectScreen(p->kind)){projectPagePick(p,code,arg,delta);return;}
     if(newPrScreen(p->kind)){prCreatePick(p,code,arg,delta);return;}
     if(editorScreen(p->kind)){editorPick(p,code,arg);return;}
@@ -251,6 +259,9 @@ static void workspacePick(Page *p,int code,int arg,int delta){
     (void)delta;
     json_t *a=p->args;
     if(code==W_BACK){previousPage();return;}
+    if(code==W_HUB){openWorkHub(a);return;}
+    if(code==W_CUSTOM_TIME){openSnooze(a);return;}
+    if(code==W_ARRANGE){openArrangement(a);return;}
     if(code==W_ADD||code==W_PROJECT_SETTINGS||code==W_RENAME||code==W_FORK){projectAction(p,code);return;}
     if(code==W_NEW_PR){prCreateOpen(a);return;}
     if(p->kind==ORGANIZE||p->kind==ARCHIVE){organizeThread(p,code,arg);return;}
@@ -304,6 +315,7 @@ static void workspacePick(Page *p,int code,int arg,int delta){
 }
 static void workspaceSaved(const Remote *r){
     int parent=depth>1?stack[depth-2].kind:-1;
+    if(depth>1&&workScreen(&stack[depth-2])){workSaved(r);return;}
     if(newPrScreen(parent)){prCreateSaved(r);return;}
     if(projectScreen(parent)){projectPageSaved(r);return;}
     if(editorScreen(parent)){editorSaved();return;}

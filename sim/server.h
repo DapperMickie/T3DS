@@ -44,6 +44,7 @@ static void simAppend(const char *id,const char *body){
     json_array_append_new(GET(it,"replies"),json_string(body));
     simReplyEvent(id,body,(int)json_array_size(GET(it,"replies"))-1);
 }
+#include "work-fixtures.h"
 #include "project-fixtures.h"
 #include "thread-fixtures.h"
 #include "source-fixtures.h"
@@ -60,7 +61,7 @@ static json_t *rpc(const char *tool,json_t *args){
                 "description",i?"Work with the selected environment.":"Read recent messages in a thread.",
                 "inputSchema","type","object","properties","threadId","type","string"));
         r=json_pack("{s:o}","tools",tools);
-    }else if((r=simProjectReply(tool,args))||(r=simThreadReply(tool,args))||(r=simSourceReply(tool,args))){
+    }else if((r=simWorkReply(tool,args))||(r=simProjectReply(tool,args))||(r=simThreadReply(tool,args))||(r=simSourceReply(tool,args))){
         /* Routed to the same simulated services as the WebSocket. */
     }else if(!strcmp(tool,"t3_project_list")){
         r=json_pack("{s:O}","projects",sampleProjects);

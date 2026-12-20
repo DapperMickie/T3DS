@@ -1,7 +1,7 @@
 /* A shell snapshot and subsequent events share this small, normalized cache.
    Discard command output, histories, request contents and other large fields
    immediately. Sparse updates must retain any field the server omitted. */
-static json_t *mobileProjects,*mobileThreads,*mobileById;
+static json_t *mobileProjects,*mobileThreads,*mobileById,*mobileChildren;
 static u64 shellTime;
 static struct {
     char request[16];
@@ -26,14 +26,20 @@ static void sidebarCancel(void){
 static void freeShellCache(void){
     json_decref(mobileProjects);mobileProjects=NULL;
     json_decref(mobileThreads);mobileThreads=NULL;
-    json_decref(mobileById);mobileById=NULL;shellTime=0;
+    json_decref(mobileById);mobileById=NULL;
+    json_decref(mobileChildren);mobileChildren=NULL;shellTime=0;
 }
 static void forgetMobileShell(void){
     sidebarCancel();memset(&sidebar,0,sizeof sidebar);freeShellCache();
 }
+#include "inbox-order.h"
 static int mobileNewest(const void *x,const void *y){
     json_t *a=*(json_t* const*)x,*b=*(json_t* const*)y;
     if(IS(a,"pinned")!=IS(b,"pinned"))return IS(b,"pinned")?1:-1;
+    if(IS(a,"pinned")){
+        int order=strcmp(orText(str(a,"pinOrderKey"),"~"),orText(str(b,"pinOrderKey"),"~"));
+        if(order)return order;
+    }
     int byTime=strcmp(str(b,"updatedAt"),str(a,"updatedAt"));
     return byTime?byTime:strcmp(str(a,"threadId"),str(b,"threadId"));
 }
@@ -78,7 +84,8 @@ static json_t *shellThread(json_t *old,const char *id,json_t *it,time_t now){
     json_t *t=old?json_copy(old):json_object();
     if(!t)return NULL;
     if(!old)putString(t,"threadId",id);
-    static const char *fields[]={"projectId","title","updatedAt","itemCount","activityRunStatus",
+    static const char *fields[]={"projectId","title","updatedAt","createdAt","itemCount","activityRunStatus",
+        "pinOrderKey","activeOrderKey","activeOrderAt","unsettledAt","lineage","tags","goal","handoff","pendingBackgroundTasks",
         "settledOverride","settledAt","snoozedUntil","snoozedAt","waitingForInput","hasPendingApproval","hasPendingUserInput",
         "latestUserAuthoredMessageAt","latestRunRequestedAt","latestRunCompletedAt","pendingGuestMessageCount","hasActionableProposedPlan"};
     for(size_t j=0;j<sizeof fields/sizeof *fields;j++)
@@ -87,6 +94,7 @@ static json_t *shellThread(json_t *old,const char *id,json_t *it,time_t now){
        time. Missing fields on a patch instead mean "leave it alone". */
     if(!old&&!GET(it,"updatedAt"))
         putString(t,"updatedAt",*str(it,"settledAt")?str(it,"settledAt"):str(it,"createdAt"));
+    if(GET(it,"group"))json_object_set(t,"folder",GET(it,"group"));
     if(GET(it,"modelSelection"))putString(t,"model",str(GET(it,"modelSelection"),"model"));
     if(GET(it,"status"))json_object_set(t,"runStatus",GET(it,"status"));
     if(GET(it,"pendingRuntimeRequest")){
@@ -102,7 +110,7 @@ static json_t *shellThread(json_t *old,const char *id,json_t *it,time_t now){
     bool settled=!strcmp(override,"settled")||(!*override&&*str(t,"settledAt")&&!working(run)&&!pending);
     putString(t,"status",*run?run:"idle");
     shellFlag(t,"snoozed",shellDue(t,now));shellFlag(t,"settled",settled);
-    shellFlag(t,"wantsInput",pending);
+    shellFlag(t,"wantsInput",pending);setReturnOrder(t);
     putInt(t,"group",shellGroup(t));
     return t;
 }
@@ -116,7 +124,8 @@ static bool loadShellSnapshot(json_t *v,bool compact){
     json_t **rows=calloc(size?size:1,sizeof *rows);
     if(!rows)return false;
     json_t *projects=json_array(),*threads=json_array(),*byId=json_object();
-    if(!projects||!threads||!byId)goto fail;
+    json_t *children=json_object();
+    if(!projects||!threads||!byId||!children)goto fail;
     EACH(GET(v,"projects"),i,it){
         if(!*str(it,"id")||*str(it,"deletedAt"))continue;
         if(json_array_append(projects,it))goto fail;
@@ -127,6 +136,7 @@ static bool loadShellSnapshot(json_t *v,bool compact){
         if(!*id||GET(byId,id)||*str(it,"deletedAt")||*str(it,"archivedAt"))continue;
         if(shellHidden(it)){
             if(json_object_set_new(byId,id,json_false()))goto fail;
+            if(IS(GET(it,"lineage"),"sideChat"))json_object_set(children,id,it);
             continue;
         }
         json_t *t=shellThread(NULL,id,it,now);
@@ -136,14 +146,14 @@ static bool loadShellSnapshot(json_t *v,bool compact){
     qsort(rows,n,sizeof *rows,mobileNewest);
     for(i=0;i<n;i++)if(json_array_append(threads,rows[i]))goto fail;
     free(rows);freeShellCache();
-    mobileProjects=projects;mobileThreads=threads;mobileById=byId;
+    mobileProjects=projects;mobileThreads=threads;mobileById=byId;mobileChildren=children;
     shellTime=osGetTime();
     sidebar.valid=json_is_integer(GET(v,"snapshotSequence"));
     sidebar.sequence=json_integer_value(GET(v,"snapshotSequence"));
     sidebar.repair=false;sidebar.failures=0;sidebar.nextExit=0;
     return true;
 fail:
-    json_decref(projects);json_decref(threads);json_decref(byId);free(rows);return false;
+    json_decref(projects);json_decref(threads);json_decref(byId);json_decref(children);free(rows);return false;
 }
 static bool mobileSnapshot(json_t *v){return loadShellSnapshot(v,IS(v,"compactShell"));}
 static void sidebarReplaceThread(const char *id,json_t *item,bool patch,bool removed){
@@ -151,13 +161,16 @@ static void sidebarReplaceThread(const char *id,json_t *item,bool patch,bool rem
     json_t *old=GET(mobileById,id);
     if(json_is_false(old)){
         if(patch&&!removed){
+            json_t *child=GET(mobileChildren,id);
+            if(child){json_t *copy=json_copy(child);json_object_update(copy,item);json_object_set_new(mobileChildren,id,copy);}
             if(GET(item,"lineage")&&!shellHidden(item))sidebar.repair=true;
             return;
         }
-        json_object_del(mobileById,id);old=NULL;
+        json_object_del(mobileById,id);json_object_del(mobileChildren,id);old=NULL;
     }
     if(!removed&&shellHidden(item)){
         if(old)sidebarReplaceThread(id,NULL,false,true);
+        if(IS(GET(item,"lineage"),"sideChat"))json_object_set(mobileChildren,id,item);
         json_object_set_new(mobileById,id,json_false());return;
     }
     if(patch&&!old&&!removed){sidebar.repair=true;return;}

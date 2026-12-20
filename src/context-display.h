@@ -7,6 +7,9 @@ static const char *actionDescription(int code,json_t *a){
     case W_QUEUE:return "Edit, reorder or remove messages waiting for the current turn to finish.";
     case W_AREA:return "See files, Git changes, terminal sessions, browser tabs and connected devices.";
     case W_SEND:return "Attach a file, dictate a reply, or choose whether to queue, steer or restart.";
+    case W_HUB:return "Set a goal, inspect agents and background work, start a side chat or move to a linked machine.";
+    case W_CUSTOM_TIME:return "Choose a duration or enter the exact date and time to bring this conversation back.";
+    case W_ARRANGE:return "Move this thread up or down, change its group, or add a tag.";
     case W_ORGANIZE:return "Rename, fork, pin, snooze or settle this thread.";
     case W_HISTORY:return "Read older replies without losing your place in the live conversation.";
     case W_PLAN:return "Follow the agent's steps and see what is still in progress.";

@@ -68,7 +68,8 @@ static json_t *sampleListing(json_t *args,bool issue){
 static json_t *simFiles;
 static int simFileWrites;
 static json_t *simResponse(const char *tag,json_t *args){
-    json_t *r=simMachineReply(tag,args);
+    json_t *r=simWorkReply(tag,args);
+    if(!r)r=simMachineReply(tag,args);
     if(!r)r=simAutomationReply(tag,args);
     if(!r)r=simThreadReply(tag,args);
     if(!r)r=simSourceReply(tag,args);

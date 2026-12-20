@@ -161,6 +161,7 @@ static void stress(void){
 #include "browser-checks.h"
 #include "emoji-checks.h"
 #include "sidebar-checks.h"
+#include "work-checks.h"
 static void checks(void){
     testNavigation();puts("PASS navigation, touch, scroll, inspect, chat, search, tools, host switch");
     testRecovery();puts("PASS timeout, stale replies, offline recovery, missing prices and permissions");
@@ -169,6 +170,7 @@ static void checks(void){
     testFileEditing();puts("PASS file edit, conflict detection, CRLF, undo, new file and save without repeat");
     testComposer();puts("PASS attachments, drafts, model options and worktree launch");
     testThreadActions();puts("PASS configuration, message queue, approval and question");
+    testWorkTools();puts("PASS goals, handoff, side chats, agents, guest messages, custom snooze and arrangement");
     testTracker();puts("PASS PR creation, issue creation, review, checks, diff, comment and edit");
     testEmoji();puts("PASS mobile icon masks, joined emoji, safe wrapping, shortcodes and PR/issue reactions");
     testGit();puts("PASS commits, worktree confirmation, Git progress and premature exit");

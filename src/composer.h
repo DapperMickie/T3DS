@@ -1,7 +1,7 @@
 /* Keep up to four unfinished composers in memory, scoped to this machine.
    A page borrows nothing from the sidebar after it has opened. */
 enum { D_TEXT=800,D_ATTACH,D_VOICE,D_TITLE,D_MODEL,D_RUNTIME,D_INTERACTION,D_WORKSPACE,
-       D_BRANCH,D_BASE,D_ORIGIN,D_PATH,D_MODE,D_FRESH,D_SEND,D_DISCARD,D_CLEAR,D_DEFAULT };
+       D_BRANCH,D_BASE,D_ORIGIN,D_PATH,D_MODE,D_FRESH,D_SEND,D_DISCARD,D_CLEAR,D_DEFAULT,D_ACTIVITY };
 static json_t *drafts;
 static const char *const delivery[]={"queue","auto","steer","restart"};
 static const char *const deliveryLabel[]={"Queue","Auto","Steer","Restart"};
@@ -77,6 +77,7 @@ static void draftRows(Page *p){
     }
     action(D_SEND,create?"Review new thread":"Review message");
     action(D_DISCARD,"Discard draft");
+    if(!create)action(D_ACTIVITY,"Thread activity");
 }
 static void draftText(Page *p){
     if(p->kind==ATTACHMENTS||p->kind==ATTACH_FILE){attachmentText(p);return;}
@@ -166,6 +167,7 @@ static void draftPick(Page *p,int code,int arg,int delta){
     json_t *a=p->args;int step=delta?delta:1;
     switch(code){
     case W_BACK:previousPage();break;
+    case D_ACTIVITY:openWorkHub(a);break;
     case D_DISCARD:showPage(NEW_CHOICE,json_incref(a));break;
     case D_CLEAR:forgetDraft(a);previousPage();previousPage();break;
     case D_TEXT:if(keyboard("Message",str(a,"message")))putString(a,"message",entry);break;

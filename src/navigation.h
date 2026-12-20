@@ -9,7 +9,9 @@ enum {
     HELP_PAGE, QUEUE_PAGE,THREAD_QUESTIONS,THREAD_OPTIONS,THREAD_PICKER,
     LOCAL_DIFF,LOCAL_COMMIT,LOCAL_REFS,LOCAL_TREE, REMOTE_TERM,REMOTE_DEVICE,REMOTE_BROWSER,
     WORK_AREA,PROJECT_OPTIONS,PROJECT_ADD,NEW_DRAFT,SEND_DRAFT,NEW_MODELS,NEW_PROVIDER,TASK_INFO,WORKFLOW_INFO,FILE_EDITOR,
-    FLOW_QUESTION,SCHEDULE_EDIT,ATTACHMENTS,ATTACH_FILE,NEW_OPTION,NEW_CHOICE,CONNECTION_INFO,NEW_PROJECT_PATH,REMOTE_VIEW,FILE_LINE,PR_CREATE,PR_PROJECT,PR_BASE,PR_ACTIONS,PAIR_ADD,PAIR_CHECK,PAIR_DROP
+    FLOW_QUESTION,SCHEDULE_EDIT,ATTACHMENTS,ATTACH_FILE,NEW_OPTION,NEW_CHOICE,CONNECTION_INFO,NEW_PROJECT_PATH,REMOTE_VIEW,FILE_LINE,PR_CREATE,PR_PROJECT,PR_BASE,PR_ACTIONS,PAIR_ADD,PAIR_CHECK,PAIR_DROP,
+    WORK_HUB,WORK_GOAL,WORK_HANDOFF,WORK_DESTINATION,WORK_AGENT,WORK_CHILD,WORK_GUEST,
+    WORK_GUEST_MESSAGE,WORK_ARRANGE,WORK_SNOOZE,WORK_SEND,WORK_GROUP,WORK_SHARE_LINK
 };
 typedef struct {
     int code,arg;
@@ -19,12 +21,12 @@ static Option options[MAX_OPTIONS];
 static int optionCount;
 typedef struct {
     int kind,index,selection,y,scroll,mode;
-    json_t *args,*data;
+    json_t *args,*data,*local; /* local stays on this page, separate from the wire request */
     const char *command;
     bool viaMcp;
     char error[96],name[80],shortcut[40];
 } Page;
-static Page stack[12];
+static Page stack[18];
 static int depth;
 static Page *currentPage(void){return depth?&stack[depth-1]:NULL;}
 static bool onPage(void){return view==OVERLAY&&panel==SHEET&&depth>0;}
@@ -43,7 +45,7 @@ static void clearPages(void){
     discardPairing();
     if(preview.active)previewStop();
     while(depth){
-        Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);
+        Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);json_decref(p->local);
         memset(p,0,sizeof *p);
     }
 }

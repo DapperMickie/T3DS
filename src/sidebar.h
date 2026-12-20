@@ -75,48 +75,37 @@ static bool liveInbox(const char *focus){
     if(!sidebar.valid||!mobileThreads)return false;
     /* A hundred recently touched rows can be entirely Settled. Group
        before paging to keep work visible even on a large environment. */
-    int wanted=0;
+    int wanted=0,base[4],offset[4]={0};
     memset(groupCount,0,sizeof groupCount);
-    size_t i;json_t *item,*focusedRun=NULL;
+    size_t i;json_t *item;
+    size_t n=json_array_size(mobileThreads);
+    json_t **rows=malloc((n?n:1)*sizeof *rows);
+    if(!rows){strcpy(status,"Not enough memory to refresh");return false;}
+    EACH(mobileThreads,i,item)groupCount[NUM(item,"group")]++;
+    for(int g=0;g<4;g++)base[g]=g?base[g-1]+groupCount[g-1]:0;
     EACH(mobileThreads,i,item){
-        int group=NUM(item,"group");
-        int n=++groupCount[group];
-        if(focus&&!strcmp(str(item,"threadId"),focus)){
-            if(group==1)focusedRun=item;
-            else if(n>groupLimit[group])groupLimit[group]=n;
-        }
+        int g=NUM(item,"group");rows[base[g]+offset[g]++]=item;
     }
-    /* A busy run can receive the newest patch but have the oldest send.
-       Keep the focused row in the page using the displayed order. */
-    if(focusedRun&&groupCount[1]>groupLimit[1]){
-        int position=1;
-        EACH(mobileThreads,i,item)if(NUM(item,"group")==1&&workingOrder(&item,&focusedRun)<0)position++;
-        if(position>groupLimit[1])groupLimit[1]=position;
+    qsort(rows,groupCount[0],sizeof *rows,inboxOrder);
+    qsort(rows+base[1],groupCount[1],sizeof *rows,workingOrder);
+    for(int g=0;g<4;g++){
+        if(focus)for(int j=groupLimit[g];j<groupCount[g];j++)
+            if(!strcmp(str(rows[base[g]+j],"threadId"),focus)){groupLimit[g]=j+1;break;}
+        wanted+=minInt(groupCount[g],groupLimit[g]);
     }
-    for(int g=0;g<4;g++)wanted+=minInt(groupCount[g],groupLimit[g]);
     wanted=minInt(MAXP*MAXT,wanted);
     if(wanted>inboxSize){
         Inbox *more=realloc(inbox==firstInbox?NULL:inbox,(size_t)wanted*sizeof *inbox);
         if(more){inbox=more;inboxSize=wanted;}
         else strcpy(status,"Not enough memory. ZL searches all threads");
     }
-    int used[4]={0};
-    json_t **running=groupCount[1]?malloc((size_t)groupCount[1]*sizeof *running):NULL;
-    int runs=0;
     total=cursor=0;nextPage=-1;sectionPages=true;
-    EACH(mobileThreads,i,item){
-        int group=NUM(item,"group");
-        if(group==1&&running){running[runs++]=item;continue;}
-        if(used[group]>=groupLimit[group]||total>=minInt(inboxSize,wanted))continue;
-        inboxItem(item);inbox[total-1].group=group;used[group]++;
-    }
-    if(runs){
-        qsort(running,runs,sizeof *running,workingOrder);
-        for(int j=0;j<minInt(runs,groupLimit[1])&&total<minInt(inboxSize,wanted);j++){
-            inboxItem(running[j]);inbox[total-1].group=1;
+    for(int g=0;g<4;g++){
+        for(int j=0;j<minInt(groupCount[g],groupLimit[g])&&total<minInt(inboxSize,wanted);j++){
+            inboxItem(rows[base[g]+j]);inbox[total-1].group=g;
         }
     }
-    free(running);inboxFetched=osGetTime();return true;
+    free(rows);inboxFetched=osGetTime();return true;
 }
 static void sidebarLayout(void){
     int visible=tab;

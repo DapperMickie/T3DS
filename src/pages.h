@@ -23,7 +23,7 @@ static void countPair(const char *name,int v){
 static void namesLine(const char *key,json_t *list,const char *field){
     char names[400]={0};size_t i;json_t *v;
     EACH(list,i,v){
-        const char *s=str(v,field);
+        const char *s=field?str(v,field):(json_is_string(v)?json_string_value(v):"");
         if(!*s)continue;
         size_t used=strlen(names);
         snprintf(names+used,sizeof names-used,"%s%s",used?", ":"",s);
@@ -52,6 +52,13 @@ static void renderPage(void){
     if(!onPage())return;
     build();ensureVisible();pageText();
 }
+static json_t *pageState(Page *p){
+    if(!p->local)p->local=json_object();
+    return p->local;
+}
+static Option *selectedOption(void){return sel>=0&&sel<optionCount?&options[sel]:NULL;}
+static const char *orText(const char *s,const char *fallback){return s&&*s?s:fallback;}
+static void putFlag(json_t *v,const char *k,bool value){json_object_set_new(v,k,json_boolean(value));}
 static Page *parentKind(int kind){
     for(int i=depth-1;i>=0;i--)if(stack[i].kind==kind)return &stack[i];
     return NULL;
@@ -61,7 +68,7 @@ static void popPage(void){
     if(currentPage()->kind==PAIR_CHECK)discardPairing();
     if(currentPage()->kind==REMOTE_TERM)detachTerminal();
     if(currentPage()->kind==REMOTE_VIEW)previewStop();
-    Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);memset(p,0,sizeof *p);
+    Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);json_decref(p->local);memset(p,0,sizeof *p);
 }
 static void previousPage(void){
     if(saving())return;
@@ -230,7 +237,7 @@ static void changeChoice(int delta){
     if(waiting()||!optionCount){if(delta<0)previousPage();return;}
     Page *p=currentPage();Option *o=&options[sel];
     int c=o->code;
-    bool cycle=(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
+    bool cycle=(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
                ((p->kind==SEND_DRAFT||p->kind==NEW_DRAFT)&&
                 (c==D_MODE||c==D_FRESH||c==D_RUNTIME||c==D_INTERACTION||c==D_WORKSPACE||c==D_ORIGIN))||
                (p->kind==SCHEDULE_EDIT&&c==AU_DAY);
