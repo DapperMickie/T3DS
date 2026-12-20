@@ -1,6 +1,6 @@
 /* Pair directly to a running T3 Code server. The browser simulator has
    no camera, no transport and never accepts a real pairing credential. */
-enum { ENV_BACK=7100,ENV_SCAN,ENV_MANUAL,ENV_NAME,ENV_ADDRESS,ENV_CONFIRM,ENV_FORGET,ENV_SWITCH };
+enum { ENV_BACK=7100,ENV_SCAN,ENV_MANUAL,ENV_NAME,ENV_ADDRESS,ENV_CONFIRM,ENV_FORGET,ENV_SWITCH,ENV_RIGHTS };
 #ifdef T3DS_SIM
 static bool scanPairingQr(char *out,size_t cap){
     snprintf(out,cap,"http://100.64.0.3:3773/pair#token=sample-only");return true;
@@ -47,6 +47,7 @@ static void environmentRows(Page *p){
                 option(ENV_ADDRESS,0,"Tailscale",addr,NULL);
                 option(ENV_NAME,0,"Name",pairing.host.name,NULL);
                 if(pairing.host.port)action(ENV_CONFIRM,pairedSlot()==count?"Pair & switch":"Replace session & switch");
+                option(ENV_RIGHTS,0,"Permissions",pairing.rights==2?"Admin":pairing.rights?"Settings":"Standard",NULL);
             }
         }
     }else{
@@ -95,7 +96,10 @@ static void environmentText(Page *p){
             note("Example   100.64.0.3:3773",FADED);
         }else{
             note("Verify this is your T3 server before pairing.",PLAIN);gap();
-            note("Allows chat, reviews, file edits, terminal and previews.",PLAIN);gap();
+            note("Allows chat, reviews, file edits, terminal and previews.",PLAIN);
+            if(pairing.rights)note("Also requests provider and host settings control.",EMPHASIS);
+            if(pairing.rights==2)note("Can manage access and revoke other devices.",REMOVED);
+            gap();
             note("The SD card stores the session unencrypted.",FADED);
         }
     }else{
@@ -140,10 +144,13 @@ static void exchangePairing(Page *p){
         "&requested_token_type=urn:ietf:params:oauth:token-type:access_token"
         "&client_label=T3DS&client_os=Nintendo+3DS&client_device_type=mobile"
         "&scope=orchestration:read+orchestration:operate+diagnostics:read+source-control:write+"
-        "filesystem:read+filesystem:write+terminal:read+terminal:operate+preview:operate&subject_token=";
-    char form[sizeof prefix+sizeof pairing.code*3];
-    memcpy(form,prefix,sizeof prefix);
-    char *end=form+sizeof prefix-1;
+        "filesystem:read+filesystem:write+terminal:read+terminal:operate+preview:operate";
+    char form[sizeof prefix+sizeof pairing.code*3+160];
+    int written=snprintf(form,sizeof form,"%s%s%s&subject_token=",prefix,
+            pairing.rights?"+providers:manage+settings:write":"",
+            pairing.rights==2?"+access:read+access:write":"");
+    if(written<0||(size_t)written>=sizeof form-3*strlen(pairing.code)){strcpy(p->error,"Pairing request too long");return;}
+    char *end=form+written;
     const char *hex="0123456789ABCDEF";
     for(unsigned char *s=(unsigned char*)pairing.code;*s;s++){
         *end++='%';*end++=hex[*s>>4];*end++=hex[*s&15];
@@ -191,6 +198,7 @@ static void saveEnvironment(Page *p){
 static void environmentPick(Page *p,int code,int delta){
     if(delta)return;
     int i=NUM(p->args,"host");
+    if(code==ENV_RIGHTS){pairing.rights=(pairing.rights+1)%3;return;}
     if(code==ENV_BACK){previousPage();return;}
     if(code==ENV_SWITCH){switchHost(i);return;}
     if(code==ENV_SCAN||code==ENV_MANUAL||code==-1){

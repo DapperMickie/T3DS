@@ -18,6 +18,9 @@ static void openWorkHub(json_t *a);
 #include "pr-create.h"
 #include "thread-tools.h"
 #include "reader.h"
+#include "client-settings.h"
+#include "account-http.h"
+#include "account-pages.h"
 static bool projectScreen(int kind){
     return kind==PROJECT_OPTIONS||kind==PROJECT_ADD||kind==NEW_PROJECT_PATH||kind==PROJECT_ACTIONS;
 }
@@ -114,6 +117,8 @@ static void filePick(Page *p,int code,int arg){
     }else if(code==W_MORE||code==W_PREV){p->index+=code==W_MORE?100:-100;sel=listY=p->scroll=0;}
 }
 static void workspaceRows(Page *p){
+    if(accountPage(p->kind)){accountRows(p);return;}
+    if(clientSettings(p->kind)){clientRows(p);return;}
     if(reading(p->kind)){readerRows(p);return;}
     if(workScreen(p)){workRows(p);return;}
     if(projectScreen(p->kind)){projectPageRows(p);return;}
@@ -190,6 +195,8 @@ static void workspaceRows(Page *p){
     }
 }
 static void workspaceText(Page *p){
+    if(accountPage(p->kind)){accountText(p);return;}
+    if(clientSettings(p->kind)){clientText(p);return;}
     if(reading(p->kind)){readerText(p);return;}
     if(workScreen(p)){workText(p);return;}
     if(projectScreen(p->kind)){projectPageText(p);return;}
@@ -250,6 +257,8 @@ static void organizeThread(Page *p,int code,int arg){
          archived?str(archived,"title"):str(a,"title"),options[sel].value,true);
 }
 static void workspacePick(Page *p,int code,int arg,int delta){
+    if(accountPage(p->kind)){accountPick(p,code,arg);return;}
+    if(clientSettings(p->kind)){clientPick(p,code,arg,delta);return;}
     if(reading(p->kind)){readerPick(p,code,arg,delta);return;}
     if(code==W_READER){openReader();return;}
     if(workScreen(p)){workPick(p,code,arg,delta);return;}
@@ -321,6 +330,7 @@ static void workspacePick(Page *p,int code,int arg,int delta){
 }
 static void workspaceSaved(const Remote *r){
     int parent=depth>1?stack[depth-2].kind:-1;
+    if(accountPage(parent)){accountSaved(r);return;}
     if(reading(parent)){readerSaved(r);return;}
     if(depth>1&&workScreen(&stack[depth-2])){workSaved(r);return;}
     if(newPrScreen(parent)){prCreateSaved(r);return;}

@@ -114,6 +114,7 @@ static json_t *shellThread(json_t *old,const char *id,json_t *it,time_t now){
     putInt(t,"group",shellGroup(t));
     return t;
 }
+#include "alerts.h"
 static bool loadShellSnapshot(json_t *v,bool compact){
     if(!json_is_object(v))return false;
     bool omit=compact&&json_is_integer(GET(v,"snapshotSequence"));
@@ -150,6 +151,7 @@ static bool loadShellSnapshot(json_t *v,bool compact){
     shellTime=osGetTime();
     sidebar.valid=json_is_integer(GET(v,"snapshotSequence"));
     sidebar.sequence=json_integer_value(GET(v,"snapshotSequence"));
+    if(sidebar.valid)activitySnapshot(mobileThreads);
     sidebar.repair=false;sidebar.failures=0;sidebar.nextExit=0;
     return true;
 fail:
@@ -179,6 +181,7 @@ static void sidebarReplaceThread(const char *id,json_t *item,bool patch,bool rem
     if(!removed&&!next){sidebar.repair=true;return;}
     if(next)shellTransition(old,next);
     if(next&&old&&json_equal(old,next)){json_decref(next);return;}
+    if(next&&sidebar.valid)activityChange(old,next);
     if(old){
         size_t i;json_t *e;
         EACH(mobileThreads,i,e)if(e==old){json_array_remove(mobileThreads,i);break;}

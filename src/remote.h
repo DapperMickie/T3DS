@@ -9,6 +9,10 @@ typedef struct {
     bool write,done;
 } Remote;
 static Remote foreground;
+#ifndef T3DS_SIM
+static void accountHttpStep(void);
+static void accountHttpClear(void);
+#endif
 #include "terminal-engine.h"
 static char terminalSubscription[16];
 static bool terminalChanged;
@@ -23,6 +27,9 @@ static void detachTerminal(void){
 static bool waiting(void){return foreground.tag!=NULL;}
 static bool saving(void){return waiting()&&foreground.write;}
 static void stopRemote(void){
+#ifndef T3DS_SIM
+    if(waiting()&&foreground.tag[0]=='/')accountHttpClear();
+#endif
     if(ws&&waiting()&&!foreground.done&&!foreground.write&&foreground.id[0]){
         char msg[100];
         snprintf(msg,sizeof msg,"{\"_tag\":\"Interrupt\",\"requestId\":\"%s\"}",foreground.id);
@@ -51,7 +58,7 @@ static void sendRemote(void){
                           "tag",foreground.tag,"payload",foreground.args,"headers");
     char *s=json_dumps(req,JSON_COMPACT);json_decref(req);
     if(!s){remoteError("Request is too large");return;}
-    enqueue(s);free(s);
+    enqueue(s);memset(s,0,strlen(s));free(s);
     foreground.deadline=osGetTime()+45000;
 }
 static const char *reasonForFailure(json_t *exit){
@@ -141,6 +148,10 @@ static void remoteResult(const Remote *result);
 static bool serviceRemote(void){
     if(!waiting())return false;
     if(!foreground.done){
+#ifndef T3DS_SIM
+        if(foreground.tag[0]=='/')accountHttpStep();
+        else
+#endif
         if(!foreground.id[0])sendRemote();
         else if(osGetTime()>foreground.deadline){
             if(!saving()&&ws){

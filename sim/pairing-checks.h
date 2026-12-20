@@ -35,7 +35,7 @@ static void testPairing(void){
     choose(ENV_CONFIRM);
     assert(count==3&&current==2&&hosts[current].paired&&!*pairing.code&&!*thread&&!ws);
     assert(!strcmp(hosts[current].name,"Pocket server")&&!strcmp(liveKeys[current],"offline"));
-    press(KEY_SELECT);assert(nrows==PROGRESS-MACHINES+1);press(KEY_A);
+    press(KEY_SELECT);assert(nrows==HOST_MENU-MACHINES+1);press(KEY_A);
     press(KEY_DRIGHT);expectPage(CONNECTION_INFO);choose(ENV_FORGET);expectPage(PAIR_DROP);
     press(KEY_A);assert(count==3);choose(ENV_FORGET);choose(ENV_FORGET);
     assert(current==0&&count==2&&!liveKeys[2][0]);

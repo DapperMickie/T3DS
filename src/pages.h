@@ -66,6 +66,7 @@ static Page *parentKind(int kind){
 static void popPage(void){
     if(!depth)return;
     if(currentPage()->kind==PAIR_CHECK)discardPairing();
+    if(currentPage()->kind==DISPLAY_QR)wipeBytes(qrPixels,sizeof qrPixels);
     if(currentPage()->kind==REMOTE_TERM)detachTerminal();
     if(currentPage()->kind==REMOTE_VIEW)previewStop();
     if(currentPage()->kind==READ_ASSET)releaseAsset();
@@ -73,8 +74,13 @@ static void popPage(void){
 }
 static void previousPage(void){
     if(saving())return;
+    int client=depth==1?currentPage()->kind:-1;
     bool environment=currentPage()&&(currentPage()->kind==PAIR_ADD||currentPage()->kind==CONNECTION_INFO);
     stopRemote();popPage();
+    if(!depth&&(client==PREF_DEVICE||client==PREF_ACCOUNT||client==PREF_NOTICES)){
+        panel=HOME;sel=(client==PREF_DEVICE?UI_MENU:client==PREF_ACCOUNT?HOST_MENU:ALERT_MENU)-MACHINES;
+        listY=0;build();ensureVisible();return;
+    }
     if(!depth&&environment){showEnvironments();return;}
     if(!depth){leaveOverlay();return;}
     Page *p=currentPage();sel=p->selection;listY=p->y;
@@ -131,6 +137,7 @@ static void confirmWrite(const char *tag,json_t *args,const char *name,const cha
 }
 static void confirmFile(Page *p);
 static void checkFile(Page *p,const Remote *r);
+static void checkHostSettings(Page *p,const Remote *r);
 static void startAsset(Page *p,const Remote *r);
 static void remoteResult(const Remote *r){
     if(!strcmp(r->tag,"pullRequests.list")||!strcmp(r->tag,"issues.list")){receiveTickets(r);return;}
@@ -140,6 +147,7 @@ static void remoteResult(const Remote *r){
         return;
     }
     if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"projects.readFile")){checkFile(p,r);return;}
+    if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"server.getSettings")){checkHostSettings(p,r);return;}
     if(r->error[0]){
         COPY(p->error,r->error);
         if(r->write){sel=0;p->mode=1;}
@@ -162,6 +170,9 @@ static void remoteResult(const Remote *r){
 static void submitWrite(Page *p){
     if(p->mode||waiting()||!p->command)return;
     if(!strcmp(p->command,"projects.writeFile")){confirmFile(p);return;}
+    if(!strcmp(p->command,"server.updateSettings")){
+        p->mode=2;request("server.getSettings",json_object(),false);renderPage();return;
+    }
     if(!p->viaMcp){request(p->command,json_incref(p->args),true);renderPage();return;}
     json_t *payload=json_copy(p->args);
     if(!payload){strcpy(status,"Out of memory");return;}
@@ -244,7 +255,7 @@ static void changeChoice(int delta){
     if(waiting()||!optionCount){if(delta<0)previousPage();return;}
     Page *p=currentPage();Option *o=&options[sel];
     int c=o->code;
-    bool cycle=(p->kind==READ_OPTIONS&&c==RD_RATE)||(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
+    bool cycle=(p->kind==PREF_DEVICE&&(c==CS_THEME||c==CS_DELIVERY))||(p->kind==READ_OPTIONS&&c==RD_RATE)||(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
                ((p->kind==SEND_DRAFT||p->kind==NEW_DRAFT)&&
                 (c==D_MODE||c==D_FRESH||c==D_RUNTIME||c==D_INTERACTION||c==D_WORKSPACE||c==D_ORIGIN))||
                (p->kind==SCHEDULE_EDIT&&c==AU_DAY);

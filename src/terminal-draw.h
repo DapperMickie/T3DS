@@ -18,7 +18,7 @@ static u16 termColor(VTermColor c){
     if(VTERM_COLOR_IS_DEFAULT_FG(&c))return RGB(221,226,240);
     if(VTERM_COLOR_IS_DEFAULT_BG(&c))return BG;
     if(VTERM_COLOR_IS_INDEXED(&c)&&c.indexed.idx<16){
-        static const u16 palette[]={RGB(32,34,41),RED,GREEN,AMBER,RGB(124,159,255),RGB(209,140,246),TEAL,SOFT,
+        const u16 palette[]={RGB(32,34,41),RED,GREEN,AMBER,RGB(124,159,255),RGB(209,140,246),TEAL,SOFT,
             MUTED,RGB(255,154,166),RGB(130,236,163),RGB(251,218,122),ACCENT,RGB(232,176,255),RGB(130,227,233),INK};
         return palette[c.indexed.idx];
     }

@@ -9,6 +9,7 @@
 *.bin binary
 *.S text eol=lf
 *.inc text eol=lf
+*.mk text eol=lf
 *.rsf text eol=lf
 *.json text eol=lf
 Makefile text eol=lf

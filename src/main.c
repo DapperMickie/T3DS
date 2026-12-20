@@ -439,7 +439,7 @@ static Row rowv[MAXP*(MAXT+2)+2];
 static int nrows,listY,pressRow=-1,toolCount,toolSel,sideSel,sideY;
 static bool focusVisible=true;
 static u64 stopArmed;
-enum { HOME, FIND, MACHINES, START_TAB, RANGE, SHOW_LIMITS, PROGRESS, CATALOG, SHEET };
+enum { HOME, FIND, MACHINES, START_TAB, RANGE, SHOW_LIMITS, PROGRESS, ALERT_MENU, UI_MENU, HOST_MENU, CATALOG, SHEET };
 static int panel;
 static bool usageOpen(void);
 static int listStart(void);
@@ -491,7 +491,7 @@ static void build(void){
     nrows=0;
     if(view==OVERLAY){
         if(panel==HOME){
-            for(int i=MACHINES;i<=(hosts[current].paired?PROGRESS:CATALOG);i++)rowv[nrows++]=(Row){R_MENU,0,i};
+            for(int i=MACHINES;i<=(hosts[current].paired?HOST_MENU:CATALOG);i++)rowv[nrows++]=(Row){R_MENU,0,i};
         }else if(panel==SHEET){
             buildPage();
             for(int i=0;i<optionCount;i++)rowv[nrows++]=(Row){R_OPTION,0,i};
@@ -615,11 +615,18 @@ static void toggleProject(int p){
     if(projs[p].open&&!projs[p].loaded)fetchThreads(&projs[p],false);
     build();selectRow(R_PROJECT,p,0);
 }
+static bool messageInput;
 static bool keyboardButton(const char *hint,const char *initial,const char *button){
     SwkbdState kb;swkbdInit(&kb,SWKBD_TYPE_NORMAL,2,512);
+#ifdef __3DS__
+    if(messageInput)swkbdSetFeatures(&kb,(prefs.predictive?SWKBD_PREDICTIVE_INPUT:0)|(prefs.multiline?SWKBD_MULTILINE:0));
+#endif
     swkbdSetHintText(&kb,hint);swkbdSetInitialText(&kb,initial);
     swkbdSetButton(&kb,SWKBD_BUTTON_RIGHT,button,true);
     return swkbdInputText(&kb,entry,sizeof entry)==SWKBD_BUTTON_RIGHT && entry[0];
+}
+static bool typeMessage(const char *hint,const char *initial,const char *button){
+    messageInput=true;bool ok=keyboardButton(hint,initial,button);messageInput=false;return ok;
 }
 static bool keyboard(const char *hint,const char *initial){
     return keyboardButton(hint,initial,"Done");
@@ -660,7 +667,7 @@ static void launchDraft(int p,const char *message){
 static bool quickCompletion(int projectIndex);
 static void newThread(int p){
     char hint[96];snprintf(hint,sizeof hint,"New thread in %.60s",projs[p].title);
-    if(keyboardButton(hint,"","Start")&&!quickCompletion(p))launchDraft(p,entry);
+    if(typeMessage(hint,"",prefs.review?"Review":"Start")&&!quickCompletion(p))launchDraft(p,entry);
 }
 #ifndef T3DS_SIM
 #include "voice.h"
@@ -669,8 +676,8 @@ static void sendDraft(const char *draft){
     if(!*thread)return;
     char prompt[96];
     snprintf(prompt,sizeof prompt,"Reply to %.67s",title);
-    if(!keyboardButton(prompt,draft,"Send")||quickCompletion(-1))return;
-    json_t *r=rpc("t3_thread_send",json_pack("{s:s,s:s,s:s}","threadId",thread,"message",entry,"mode","queue"));
+    if(!typeMessage(prompt,draft,prefs.review||prefs.delivery>1?"Review":"Send")||quickCompletion(-1))return;
+    json_t *r=rpc("t3_thread_send",json_pack("{s:s,s:s,s:s}","threadId",thread,"message",entry,"mode",prefs.delivery?"auto":"queue"));
     if(!r)return;
     json_decref(r);
     if(!ws||!*feed.request)latest();
@@ -688,19 +695,7 @@ static void stopRun(void){
 
 /* Drawing */
 #define RGB(r,g,b) (u16)(((r)>>3)<<11|((g)>>2)<<5|((b)>>3))
-#define BG RGB(13,13,16)
-#define DRAWER RGB(19,19,23)
-#define PANEL RGB(33,34,41)
-#define RAISED RGB(49,50,60)
-#define LINE RGB(42,42,50)
-#define INK RGB(248,248,252)
-#define SOFT RGB(198,198,208)
-#define MUTED RGB(162,163,178)
-#define ACCENT RGB(153,164,255)
-#define GREEN RGB(74,222,128)
-#define AMBER RGB(251,191,36)
-#define RED RGB(248,113,113)
-#define BUBBLE RGB(44,46,66)
+#include "palettes.h"
 static int clipTop=0,clipBottom=240;
 static inline void blend(PrintConsole *c,int x,int y,u16 col,int a){
     if(a<=0||y<clipTop||y>=clipBottom||x<0||x>=(c==&top?400:320))return;
@@ -856,6 +851,8 @@ int main(void) {
         }
         gspWaitForVBlank();
     }
+    if(ready&&count)savePreferences();
+    json_decref(activityTimes);activityTimes=NULL;
     resetNavigation();disconnectLive();if(ssl)sslcExit();
     json_decref(catalog);freeProjects();
     if(node)ts3ds_close(node);

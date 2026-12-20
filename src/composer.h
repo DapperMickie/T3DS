@@ -23,7 +23,7 @@ static void startComposer(json_t *context,bool create){
         a=json_incref(it);json_array_remove(drafts,i);break;
     }
     if(!a)a=json_pack("{s:b,s:s,s:s,s:s,s:i,s:i}","new",create,"projectId",str(context,"projectId"),
-        "runtimeMode",tpModes[0],"interactionMode",tpModes[4],"delivery",0,"checkout",0);
+        "runtimeMode",tpModes[0],"interactionMode",tpModes[4],"delivery",prefs.delivery,"checkout",0);
     if(!a||!drafts){json_decref(a);strcpy(status,"Out of memory");return;}
     putString(a,"title",str(context,"title"));
     if(!create)putString(a,"threadId",id);
@@ -183,14 +183,14 @@ static void draftPick(Page *p,int code,int arg,int delta){
     case D_INSERT:showPage(INSERT_MENU,json_incref(a));break;
     case D_TEXT:
         if(utf16Length(str(a,"message"))>512){
-            if(keyboard("Append to long message","")&&insertInto(a,0,messageSeparator(a),entry,""))completeMessage(a);
-        }else if(keyboard("Message  ($ / @ for suggestions)",str(a,"message"))&&setMessage(a,entry))completeMessage(a);
+            if(typeMessage("Append to long message","","Done")&&insertInto(a,0,messageSeparator(a),entry,""))completeMessage(a);
+        }else if(typeMessage("Message  ($ / @ for suggestions)",str(a,"message"),"Done")&&setMessage(a,entry))completeMessage(a);
         break;
     case D_TITLE:if(keyboard("Thread title",str(a,"custom")))putString(a,"custom",entry);break;
     case D_VOICE:{
         bool reconnect=ws!=NULL;
         if(reconnect)disconnectLive();
-        if(dictate()&&keyboard("Review dictation",transcript))insertInto(a,0,messageSeparator(a),entry,"");
+        if(dictate()&&typeMessage("Review dictation",transcript,"Done"))insertInto(a,0,messageSeparator(a),entry,"");
         if(reconnect&&*thread&&!ws&&!openSocket(true))disconnectLive();
         break;
     }

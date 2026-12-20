@@ -70,6 +70,7 @@ typedef struct {
     Host host;
     char code[2049],bearer[1025],origin[144];
     bool pending;
+    int rights;
 } Pairing;
 static Pairing pairing;
 static void discardPairing(void){wipeBytes(&pairing,sizeof pairing);}

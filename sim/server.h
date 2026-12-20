@@ -220,7 +220,8 @@ static bool serviceSocket(void){
     else if(!strcmp(tag,"orchestration.subscribeShell"))
         r=json_pack("{s:s,s:s,s:[{s:s,s:O}]}","_tag","Chunk","requestId",id,"values",
                     "kind","synchronized","throughSequence",GET(GET(req,"payload"),"afterSequence"));
-    else if(!strcmp(tag,"terminal.observe")||!strcmp(tag,"subscribeTerminalMetadata")||
+    else if(!strcmp(tag,"provider.auth.subscribe")||!strcmp(tag,"subscribeAuthAccess")||
+            !strcmp(tag,"terminal.observe")||!strcmp(tag,"subscribeTerminalMetadata")||
             !strcmp(tag,"workflows.subscribe")||!strcmp(tag,"scheduledTasks.subscribe"))
         r=json_pack("{s:s,s:s,s:[o]}","_tag","Chunk","requestId",id,"values",simResponse(tag,GET(req,"payload")));
     else if(!strcmp(tag,"git.runStackedAction"))

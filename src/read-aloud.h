@@ -42,8 +42,7 @@ static struct {
     int slot;
 #endif
 } speech;
-static int speechRate=100;
-static char speechVoice[96],speechLanguage[16]="auto";
+
 static void speechStop(void){
 #ifdef __3DS__
     if(speech.dsp){

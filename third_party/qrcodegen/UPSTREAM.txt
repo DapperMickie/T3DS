@@ -1,0 +1,3 @@
+Project Nayuki QR Code generator v1.8.0, C implementation.
+https://github.com/nayuki/QR-Code-generator/tree/720f62bddb7226106071d4728c292cb1df519ceb/c
+The MIT license is included in qrcodegen.c and qrcodegen.h.

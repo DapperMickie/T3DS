@@ -208,6 +208,7 @@ static bool update(void){
     if(usageOpen()||trackerOpen()||view==OVERLAY)redraw=false; /* live chat is off-screen */
     if(serviceRemote()||previewDirty)redraw=true;
     if(termService())redraw=true;
+    if(activityTick())redraw=true;
     if(tickAsset()||tickThumbnail())redraw=true;
     if(speechTick()){
         if(onPage()&&reading(currentPage()->kind))renderPage();

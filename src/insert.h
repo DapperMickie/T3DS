@@ -143,7 +143,8 @@ static void completeMessage(json_t *draft){
    references. A complete slash command keeps its usual direct delivery. */
 static bool quickCompletion(int projectIndex){
     const char *query;int cut;int mode=composerTrigger(entry,&query,&cut);
-    if(!mode||(mode==INS_COMMAND&&*query))return false;
+    bool completing=mode&&(mode!=INS_COMMAND||!*query);
+    if(!completing&&!prefs.review&&(projectIndex>=0||prefs.delivery<2))return false;
     if(projectIndex<0)replyOptions();
     else{
         Proj *pr=&projs[projectIndex];
@@ -152,7 +153,8 @@ static bool quickCompletion(int projectIndex){
         startComposer(a,true);json_decref(a);
     }
     json_t *draft=activeDraft();if(!draft)return true;
-    if(insertInto(draft,0,messageSeparator(draft),entry,""))completeMessage(draft);
+    if(insertInto(draft,0,messageSeparator(draft),entry,"")&&completing)completeMessage(draft);
+    else renderPage();
     return true;
 }
 static const char *insTitle(int mode){
@@ -277,7 +279,7 @@ static void insertPick(Page *p,int code,int arg){
         if(GET(a,"undo"))json_object_set(a,"message",GET(a,"undo"));
         json_object_del(a,"undo");finishInsert();
     }else if(code==INS_ADD||code==INS_BREAK){
-        if(code==INS_ADD&&!keyboard("New paragraph",""))return;
+        if(code==INS_ADD&&!typeMessage("New paragraph","","Done"))return;
         if(insertInto(a,0,*str(a,"message")&&code==INS_ADD?"\n\n":"",code==INS_ADD?entry:"\n",""))finishInsert();
     }else if(code==INS_PROMPT||code==INS_SCAN){
         if(code==INS_PROMPT){if(!keyboard("T3 prompt link",""))return;}

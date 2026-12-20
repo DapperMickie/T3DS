@@ -1,5 +1,5 @@
-/* One bounded response at a time. Only authenticated local synthesis uses
-   the live session. Assets and audio use their own short-lived paths. */
+/* One bounded response at a time. Authenticated requests only go to fixed
+   T3 account and speech endpoints. Assets use their own short-lived paths. */
 typedef struct {
     unsigned char *data;
     size_t size,limit,capacity,left,used;
@@ -121,8 +121,12 @@ static bool mediaStart(MediaBody *b,const char *path,const char *post,size_t lim
     Host *h=&hosts[current];
     const char *authKey=liveKeys[current];
     const char audioPrefix[]="/api/voice/synthesis/audio?token=";
-    if(post){
-        if(strcmp(path,"/api/voice/synthesis/local/stream")||!*authKey||strpbrk(authKey,"\r\n"))return false;
+    bool session=!post&&!strcmp(path,"/api/auth/session");
+    if(post||session){
+        if(!*authKey||strpbrk(authKey,"\r\n"))return false;
+        if(!session&&strcmp(path,"/api/voice/synthesis/local/stream")&&
+           strcmp(path,"/api/auth/clients/revoke")&&strcmp(path,"/api/auth/pairing-links/revoke")&&
+           strcmp(path,"/api/auth/connect-devices/approve")&&strcmp(path,"/api/auth/connect-devices/revoke"))return false;
     }else if(!assetPathAllowed(path)){
         if(strncmp(path,audioPrefix,sizeof audioPrefix-1)||!path[sizeof audioPrefix-1]||
            strlen(path)>4096||strpbrk(path," \r\n\t#"))return false;
@@ -134,7 +138,7 @@ static bool mediaStart(MediaBody *b,const char *path,const char *post,size_t lim
                    post?"POST":"GET",path,h->ip,h->port);
     if(n<0||(size_t)n>=cap)goto fail;
     int m=post?snprintf(b->request+n,cap-n,"Authorization: Bearer %s\r\nx-t3-orchestration-protocol: 2\r\nContent-Type: application/json\r\nContent-Length: %u\r\n\r\n%s",
-                   authKey,(unsigned)payload,post):snprintf(b->request+n,cap-n,"\r\n");
+                   authKey,(unsigned)payload,post):session?snprintf(b->request+n,cap-n,"Authorization: Bearer %s\r\nAccept: application/json\r\n\r\n",authKey):snprintf(b->request+n,cap-n,"\r\n");
     if(m<0||(size_t)m>=cap-n)goto fail;
     b->total=n+m;b->limit=limit;b->deadline=osGetTime()+45000;
     if(ts3ds_dial_tcp(node,h->ip,h->port,&b->conn)!=TS3DS_OK)goto fail;

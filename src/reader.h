@@ -222,14 +222,14 @@ static void readerPick(Page *p,int code,int arg,int delta){
     case RD_STOP:speechStop();sel=0;break;
     case RD_PAUSE:speechPause();break;
     case RD_OPTIONS:showPage(READ_OPTIONS,NULL);break;
-    case RD_RATE:speechRate+=delta<0?-25:25;if(speechRate>150)speechRate=75;if(speechRate<75)speechRate=150;break;
+    case RD_RATE:speechRate+=delta<0?-25:25;if(speechRate>150)speechRate=75;if(speechRate<75)speechRate=150;savePreferences();break;
     case RD_LANGUAGE:
         if(singleEntry("Language code, e.g. en, nl or auto",speechLanguage,15)){
             if(strlen(entry)<2||entry[strspn(entry,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_")])strcpy(status,"Use a language code");
-            else COPY(speechLanguage,entry);
+            else{COPY(speechLanguage,entry);savePreferences();}
         }
         break;
-    case RD_VOICE:if(singleEntry("Host voice name or default",speechVoice,95))COPY(speechVoice,!strcasecmp(entry,"default")?"":entry);break;
+    case RD_VOICE:if(singleEntry("Host voice name or default",speechVoice,95)){COPY(speechVoice,!strcasecmp(entry,"default")?"":entry);savePreferences();}break;
     case RD_SOURCE:showPage(READ_SOURCE,json_incref(a));break;
     case RD_REPLY:{
         const char *s=str(a,"text");if(strlen(s)>4000){strcpy(status,"Message too long to quote");break;}

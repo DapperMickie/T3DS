@@ -161,6 +161,8 @@ static void stress(void){
 #include "browser-checks.h"
 #include "device-checks.h"
 #include "terminal-checks.h"
+#include "preferences-checks.h"
+#include "account-checks.h"
 #include "emoji-checks.h"
 #include "sidebar-checks.h"
 #include "reader-checks.h"
@@ -171,6 +173,8 @@ static void checks(void){
     testRecovery();puts("PASS timeout, stale replies, offline recovery, missing prices and permissions");
     testConversation();puts("PASS live snapshots, mirrored and split deltas, Unicode offsets, follow, replay, repair and reconnect");
     testSidebar();puts("PASS shell stream, grouping, gestures, replay, project updates and collapsed tool status");
+    testAccount();puts("PASS account scopes, provider auth, QR decode on LCD, per-client access, MCP, settings and resources");
+    testClientSettings();puts("PASS notification privacy, live events, missed updates, deep links, preferences and themes");
     testFileEditing();puts("PASS file edit, conflict detection, CRLF, undo, new file and save without repeat");
     testComposer();puts("PASS attachments, drafts, model options and worktree launch");
     testThreadActions();puts("PASS configuration, message queue, approval and question");

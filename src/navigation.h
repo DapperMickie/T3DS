@@ -13,7 +13,10 @@ enum {
     WORK_HUB,WORK_GOAL,WORK_HANDOFF,WORK_DESTINATION,WORK_AGENT,WORK_CHILD,WORK_GUEST,
     WORK_GUEST_MESSAGE,WORK_ARRANGE,WORK_SNOOZE,WORK_SEND,WORK_GROUP,WORK_SHARE_LINK,
     INSERT_MENU,INSERT_LIST,INSERT_IMPORT,
-    READER,READ_ARTICLE,READ_ASSET,READ_APP,READ_ACTION,READ_SOURCE,READ_OPTIONS,READ_APP_INFO,READ_APP_RESULT
+    READER,READ_ARTICLE,READ_ASSET,READ_APP,READ_ACTION,READ_SOURCE,READ_OPTIONS,READ_APP_INFO,READ_APP_RESULT,
+    PREF_DEVICE,PREF_NOTICES,PREF_FEED,PREF_STORAGE,PREF_ACCOUNT,HOST_PROVIDERS,HOST_INSTANCE,HOST_AUTH,HOST_ACCESS,HOST_CLIENT,
+    HOST_GENERAL,HOST_CATEGORY,HOST_SETTING,HOST_GATEWAY,HOST_SERVICE,HOST_RESOURCES,HOST_PERMISSIONS,
+    HOST_PROVIDER_ADD,HOST_PROVIDER_EDIT,HOST_PROVIDER_REMOVE,HOST_MCP_LOGIN,DISPLAY_QR
 };
 typedef struct {
     int code,arg;
@@ -43,8 +46,11 @@ static void action(int code,const char *label){option(code,0,label,NULL,NULL);}
 static void rowName(Page *p,const char *name,const char *shortcut){
     COPY(p->name,name);COPY(p->shortcut,shortcut?shortcut:"");
 }
+#include "third_party/qrcodegen/qrcodegen.h"
+static uint8_t qrPixels[qrcodegen_BUFFER_LEN_MAX];
 static void releaseAsset(void);
 static void clearPages(void){
+    wipeBytes(qrPixels,sizeof qrPixels);
     releaseAsset();
     discardPairing();
     if(preview.active)previewStop();
@@ -83,6 +89,7 @@ static void releaseTickets(void);
 static void showPage(int kind,json_t *args);
 static void loadPage(const char *command,json_t *args);
 static void clearWorkspace(void);
+#include "preferences.h"
 static void readPreferences(void){
 #ifndef T3DS_SIM
     FILE *f=fopen(DIR3 "preferences.cfg","r");
@@ -94,6 +101,10 @@ static void readPreferences(void){
         char ip[16];unsigned port;int paired;
         if(fscanf(f,"%15s %u %d",ip,&port,&paired)==3)
             for(int i=0;i<count;i++)if(hosts[i].port==port&&!strcmp(hosts[i].ip,ip)&&hosts[i].paired==paired)current=i;
+        char line[3072];
+        if(fgets(line,sizeof line,f)&&fgets(line,sizeof line,f)){
+            json_t *v=json_loads(line,0,NULL);applyPreferences(v);json_decref(v);
+        }
     }
     fclose(f);
 #endif
@@ -103,7 +114,9 @@ static void savePreferences(void){
     FILE *f=fopen(DIR3 "preferences.cfg","w");
     const Host *h=&hosts[current];
     bool ok=f&&fprintf(f,"T3DS1 %d %d %d %d %s %u %d\n",firstTab,period,usedMode,showProgress,h->ip,h->port,h->paired)>0;
-    if(f&&fclose(f))ok=false;
+    json_t *v=preferenceData();
+    if(ok&&(!v||json_dumpf(v,f,JSON_COMPACT)||fputc('\n',f)==EOF))ok=false;
+    json_decref(v);if(f&&fclose(f))ok=false;
     if(!ok)strcpy(status,"SD write failed. Changed for this session");
 #endif
 }
@@ -117,6 +130,13 @@ static void adjustPreference(int id,int delta){
 }
 static const char *prefValue(int id){
     if(id==MACHINES)return hosts[current].name;
+    if(id==UI_MENU)return skins[prefs.theme];
+    if(id==ALERT_MENU){
+        static char countText[24];int n=activityUnread();
+        if(n){snprintf(countText,sizeof countText,"%d unread",n);return countText;}
+        return !(prefs.alerts&SETTING_ALERTS)?"Off":prefs.alerts&SETTING_HOME?"HOME + app":"In app";
+    }
+    if(id==HOST_MENU)return hosts[current].name;
     if(id==START_TAB)return tabName[firstTab];
     if(id==RANGE)return rangeName[period];
     if(id==SHOW_LIMITS)return usedMode?"Used":"Remaining";

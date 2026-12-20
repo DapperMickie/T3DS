@@ -4,9 +4,10 @@ enum {
     WK_GOAL=1100,WK_HANDOFF,WK_SIDE,WK_PARENT,WK_AGENT,WK_CHILD,WK_BG,WK_GUEST,WK_MOVE,
     WK_PAUSE,WK_RESUME,WK_CLEAR,WK_EDIT,WK_GO,WK_RETURN,WK_OPEN,WK_STOP,WK_SEND,
     WK_REVIEW,WK_DEST,WK_CANCEL,WK_ADOPT,WK_UP,WK_DOWN,WK_MOVE_TOP,WK_GROUP,WK_TAG,
-    WK_UNGROUP,WK_ASSIGN,WK_MEMBER,WK_ADJUST,WK_EXACT,WK_SHARE,WK_CLOSE,WK_MSG,
+    WK_UNGROUP,WK_ASSIGN,WK_MEMBER,WK_ADJUST,WK_EXACT,WK_SHARE,WK_QR,WK_CLOSE,WK_MSG,
     WK_ACCEPT,WK_DISMISS,WK_REFRESH,WK_FORWARD,WK_NEW_GROUP,WK_AUTOCLOSE
 };
+static bool showCode(const char *url,const char *label,const char *code);
 static bool workScreen(Page *p){return p->kind>=WORK_HUB&&p->kind<=WORK_SHARE_LINK;}
 static const char *workTitle(void){
     Page *ctx=parentKind(CONTEXT);
@@ -246,7 +247,7 @@ static void workRows(Page *p){
     case WORK_GUEST_MESSAGE:
         rowName(p,"Guest suggestion","");
         action(WK_DISMISS,"Dismiss");action(WK_ACCEPT,"Send to agent");break;
-    case WORK_SHARE_LINK:rowName(p,"Private invitation","");action(W_BACK,"Hide link");break;
+    case WORK_SHARE_LINK:rowName(p,"Private invitation","");action(W_BACK,"Hide link");action(WK_QR,"Show as QR code");break;
     case WORK_SNOOZE:{
         rowName(p,"Snooze until","Review");int n=NUM(pageState(p),"minutes");
         const char *units[]={"Days","Hours","Minutes"};int factors[]={1440,60,1};
@@ -443,6 +444,7 @@ static void workPick(Page *p,int code,int arg,int delta){
         workDispatch(cmd,"Change wake policy",!strcmp(id,"always")?"Always wake this parent on completion.":"Wake the parent only when settled.");break;
     case WK_GUEST:
         v=workField("guestShare");showPage(WORK_GUEST,json_is_object(v)?json_incref(v):NULL);break;
+    case WK_QR:showCode(str(a,"url"),"Private invitation","");break;
     case WK_SHARE:
         if(*str(a,"url"))showPage(WORK_SHARE_LINK,json_incref(a));
         else confirmWrite("guestShare.create",json_pack("{s:s}","threadId",workId()),"Create guest link",workTitle(),
