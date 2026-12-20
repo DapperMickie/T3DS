@@ -10,6 +10,13 @@ enum {
 static bool showCode(const char *url,const char *label,const char *code);
 static bool workScreen(Page *p){return p->kind>=WORK_HUB&&p->kind<=WORK_SHARE_LINK;}
 static const char *workTitle(void){
+    Page *hub=parentKind(WORK_HUB);
+    if(hub){
+        const char *name=str(GET(hub->data,"thread"),"title");
+        if(*name)return name;
+        name=str(GET(mobileById,str(hub->args,"threadId")),"title");
+        if(*name)return name;
+    }
     Page *ctx=parentKind(CONTEXT);
     return ctx?str(ctx->args,"title"):title;
 }

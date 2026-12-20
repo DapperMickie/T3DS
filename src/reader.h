@@ -4,7 +4,8 @@
 enum { RD_PICK=1300,RD_FILE,RD_LINK,RD_APP,RD_SPEAK,RD_PAUSE,RD_STOP,RD_OPTIONS,RD_RATE,
        RD_LANGUAGE,RD_VOICE,RD_SOURCE,RD_VIEW,RD_OPEN,RD_INFO,RD_TOOL,RD_CALL,RD_ARG,
        RD_APP_RESOURCE,RD_REFRESH,RD_REPLY,RD_COPY,RD_LIST,RD_ARTICLE,RD_REPLAY };
-static bool reading(int kind){return kind>=READER&&kind<=READ_APP_RESULT;}
+#include "voice-picker.h"
+static bool reading(int kind){return kind>=READER&&kind<=READ_PROVIDER;}
 static json_t *readerItem(Page *p,int n){return json_array_get(GET(p->args,"entries"),n);}
 static const char *appTitle(json_t *item){
     json_t *app=GET(item,"app");return orText(str(app,"title"),orText(str(app,"tool"),"App"));
@@ -32,6 +33,7 @@ static void readerAudioControls(void){
     }
 }
 static void readerRows(Page *p){
+    if(voicePage(p->kind)){voiceRows(p);return;}
     json_t *a=p->args,*d=p->data,*it;size_t i;char label[120];
     switch(p->kind){
     case READER:
@@ -59,8 +61,11 @@ static void readerRows(Page *p){
         break;
     case READ_OPTIONS:
         rowName(p,"Read aloud","");
+        option(RD_PROVIDER,0,"Provider",speechProviders[speechProvider],NULL);
+        option(RD_CATALOG,0,"Speech models","Browse",orText(speechModel,"Host default"));
         snprintf(label,sizeof label,"%d%%",speechRate);option(RD_RATE,0,"Speed",label,NULL);
         option(RD_LANGUAGE,0,"Language",speechLanguage,NULL);option(RD_VOICE,0,"Voice",orText(speechVoice,"Default"),NULL);
+        option(RD_CODE,0,"Read code blocks",speechIncludeCode?"On":"Off",NULL);
         readerAudioControls();break;
     case READ_SOURCE:rowName(p,"Message source","");action(W_BACK,"Back to message");break;
     case READ_ASSET:
@@ -90,6 +95,7 @@ static void readerRows(Page *p){
     }
 }
 static void readerText(Page *p){
+    if(voicePage(p->kind)){voiceText(p);return;}
     json_t *a=p->args,*it,*d=p->data;Option *o=selectedOption();size_t i;
     switch(p->kind){
     case READER:
@@ -114,8 +120,9 @@ static void readerText(Page *p){
     }
     case READ_SOURCE:codeLines(str(a,"text"),false);break;
     case READ_OPTIONS:
-        note("Local speech on the connected host",EMPHASIS);gap();
-        note("Choose a supported language such as en or nl. Leave the voice at Default to use the host's local model.",PLAIN);
+        note(speechProviders[speechProvider],EMPHASIS);gap();
+        note(speechProvider?"Each passage needs your confirmation before the selected provider receives it.":
+            "Choose a voice installed on this machine, or download one under Speech models. Set a language such as en or nl.",PLAIN);
         gap();note("Changes apply on the next play. Audio stops when you switch machines.",FADED);break;
     case READ_ASSET:
         if(picture.busy)note("Receiving attachment…",FADED);
@@ -160,13 +167,15 @@ static void readerSpeak(const char *s,const char *label){
     if(!text){strcpy(status,"Low memory");return;}
     size_t n=0;bool tooLong=false;
     for(int i=0;i<inspector.length;i++){
-        if(inspector.kind[i]==RICH&&(inspector.ink[i][0]&MK_BLOCK))continue;
+        if(!speechIncludeCode&&inspector.kind[i]==RICH&&(inspector.ink[i][0]&MK_BLOCK))continue;
         size_t len=strlen(inspector.text[i]);
         if(n+len+2>65536){tooLong=true;break;}
         memcpy(text+n,inspector.text[i],len);n+=len;text[n++]=len?' ':'\n';
     }
     text[n]=0;
     if(tooLong||inspector.length==4096)strcpy(status,"Choose a shorter message");
+    else if(!auNonblank(text))strcpy(status,"No text to read");
+    else if(speechProvider)showPage(READ_SEND,json_pack("{s:s,s:s,s:i}","text",text,"label",label,"provider",speechProvider));
     else speakMessage(text,label);
     free(text);
 }
@@ -204,6 +213,7 @@ static void readerBrowser(Page *p){
            "Open a server tab with a temporary link to this asset. The tab may remain in the thread until you close it.",false);
 }
 static void readerPick(Page *p,int code,int arg,int delta){
+    if(voicePage(p->kind)||code>=RD_PROVIDER){voicePick(p,code,arg);return;}
     json_t *a=p->args,*it,*v;const char *name;
     switch(code){
     case W_BACK:previousPage();break;
@@ -229,7 +239,7 @@ static void readerPick(Page *p,int code,int arg,int delta){
             else{COPY(speechLanguage,entry);savePreferences();}
         }
         break;
-    case RD_VOICE:if(singleEntry("Host voice name or default",speechVoice,95)){COPY(speechVoice,!strcasecmp(entry,"default")?"":entry);savePreferences();}break;
+    case RD_VOICE:if(singleEntry("Host voice name or default",speechVoice,160)){COPY(speechVoice,!strcasecmp(entry,"default")?"":entry);savePreferences();}break;
     case RD_SOURCE:showPage(READ_SOURCE,json_incref(a));break;
     case RD_REPLY:{
         const char *s=str(a,"text");if(strlen(s)>4000){strcpy(status,"Message too long to quote");break;}
@@ -268,6 +278,7 @@ static void readerPick(Page *p,int code,int arg,int delta){
     }
 }
 static void readerSaved(const Remote *r){
+    if(parentKind(READ_CATALOG)){voiceSaved(r);return;}
     previousPage();
     if(!strcmp(r->tag,"preview.open")){
         if(!strcmp(str(r->value,"runtime"),"server")&&!strcmp(str(r->value,"threadId"),thread)&&*str(r->value,"tabId")){

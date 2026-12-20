@@ -30,13 +30,6 @@ static json_t *attachmentItem(const char *name,size_t n){
 }
 #ifdef T3DS_SIM
 #include "sim/attachment-fixtures.h"
-static json_t *captureAttachment(void){
-    json_t *it=attachmentItem("camera-demo.jpg",3);putString(it,"photo","/9j/");return it;
-}
-#elif defined(__3DS__)
-static json_t *captureAttachment(void);
-#else
-static json_t *captureAttachment(void){return NULL;}
 #endif
 #ifndef T3DS_SIM
 #include <dirent.h>
@@ -170,7 +163,7 @@ static void attachmentText(Page *p){
         note("Attachments",EMPHASIS);countPair("Selected out of 8",json_array_size(GET(p->args,"attachments")));
         note("Files upload only when you confirm sending.",PLAIN);
         if(sel>=0&&sel<optionCount&&options[sel].code==ATT_CAMERA){
-            gap();note("A takes a photo. B cancels. The picture stays in this draft until you send it or discard it.",FADED);
+            gap();note("Open the camera, frame your shot, then press A or R. Review it before attaching. B cancels.",FADED);
         }
         if(sel>=0&&sel<optionCount&&options[sel].code==ATT_REMOVE){
             json_t *it=json_array_get(GET(p->args,"attachments"),options[sel].arg);
@@ -193,6 +186,16 @@ static void attachmentText(Page *p){
         note("Images up to 10 MiB. Other files up to 50 MiB.",FADED);
         if(json_array_size(p->data)==MAX_OPTIONS-2)note("Showing the first 248 files.",FADED);
     }
+}
+static void addDraftFile(json_t *draft,json_t *it,bool photo){
+    if(!it)return;
+    size_t i;json_t *old,*list=GET(draft,"attachments");
+    EACH(list,i,old)if(!strcmp(str(old,"name"),str(it,"name"))){
+        json_decref(it);strcpy(status,"Already attached a file with this name");return;
+    }
+    if(!list){json_object_set_new(draft,"attachments",json_array());list=GET(draft,"attachments");}
+    if(json_array_append_new(list,it)){strcpy(status,"Could not add attachment");return;}
+    if(photo){sel=0;strcpy(status,"Photo added");}else previousPage();
 }
 static void attachmentPick(Page *p,int code,int arg,int delta){
     if(delta)return;
@@ -218,10 +221,10 @@ static void attachmentPick(Page *p,int code,int arg,int delta){
             p=currentPage();
         }
         json_decref(p->data);p->data=attachmentScan();sel=0;renderPage();
-    }else if(code==ATT_ADD||code==ATT_CAMERA){
+    }else if(code==ATT_CAMERA)openViewfinder(CAM_PHOTO);
+    else if(code==ATT_ADD){
         json_t *it;
-        if(code==ATT_CAMERA)it=captureAttachment();
-        else if(p->command){
+        if(p->command){
             const char *path=str(p->args,"relativePath"),*base=strrchr(path,'/');
             json_t *text=GET(p->data,"contents");
             if(IS(p->data,"truncated")||IS(p->data,"readOnly"))return;
@@ -229,13 +232,6 @@ static void attachmentPick(Page *p,int code,int arg,int delta){
             if(!it||json_object_set(it,"contents",text)){json_decref(it);strcpy(status,"Cannot attach text");return;}
             putString(it,"relativePath",path);putString(it,"type","file");putString(it,"mimeType","text/plain");
         }else it=json_incref(json_array_get(p->data,arg));
-        if(!it)return;
-        size_t i;json_t *old;
-        EACH(list,i,old)if(!strcmp(str(old,"name"),str(it,"name"))){
-            json_decref(it);strcpy(status,"Already attached a file with this name");return;
-        }
-        if(!list){json_object_set_new(draft,"attachments",json_array());list=GET(draft,"attachments");}
-        if(json_array_append_new(list,it)){strcpy(status,"Could not add attachment");return;}
-        if(code==ATT_CAMERA){sel=0;strcpy(status,"Photo added");}else previousPage();
+        addDraftFile(draft,it,false);
     }
 }

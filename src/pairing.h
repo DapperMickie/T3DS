@@ -1,11 +1,11 @@
 /* Pair directly to a running T3 Code server. The browser simulator has
    no camera, no transport and never accepts a real pairing credential. */
 enum { ENV_BACK=7100,ENV_SCAN,ENV_MANUAL,ENV_NAME,ENV_ADDRESS,ENV_CONFIRM,ENV_FORGET,ENV_SWITCH,ENV_RIGHTS };
-#ifdef T3DS_SIM
-static bool scanPairingQr(char *out,size_t cap){
-    snprintf(out,cap,"http://100.64.0.3:3773/pair#token=sample-only");return true;
+static void reviewPairing(void){
+    pairing.host.paired=true;
+    if(!*pairing.host.name)snprintf(pairing.host.name,sizeof pairing.host.name,"T3 host %d",count+1);
+    showPage(PAIR_CHECK,NULL);
 }
-#endif
 static bool environmentPage(const Page *p){
     return p->kind==CONNECTION_INFO||p->kind==PAIR_ADD||p->kind==PAIR_DROP||p->kind==PAIR_CHECK;
 }
@@ -73,7 +73,7 @@ static void environmentText(Page *p){
 #ifdef T3DS_SIM
         note("Demo only. Scan uses a sample QR.",FADED);
 #else
-        note("You can check the address before connecting.",FADED);
+        note("Frame the code, then press A or R to scan. Review the address before connecting.",FADED);
 #endif
         return;
     }
@@ -210,14 +210,9 @@ static void environmentPick(Page *p,int code,int delta){
             return;
 #endif
         }else{
-            char link[2049]={0};bool scanned=scanPairingQr(link,sizeof link);
-            bool ok=scanned&&readPairingLink(link);
-            wipeBytes(link,sizeof link);
-            if(!ok){if(scanned)strcpy(status,"Use a T3 Code pairing QR");return;}
+            openViewfinder(CAM_PAIR);return;
         }
-        pairing.host.paired=true;
-        if(!*pairing.host.name)snprintf(pairing.host.name,sizeof pairing.host.name,"T3 host %d",count+1);
-        showPage(PAIR_CHECK,NULL);return;
+        reviewPairing();return;
     }
     if(code==ENV_CONFIRM){saveEnvironment(p);return;}
     if(code==ENV_ADDRESS){askAddress();return;}

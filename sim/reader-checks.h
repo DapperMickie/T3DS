@@ -40,6 +40,13 @@ static void testReader(void){
     choose(RD_FILE);expectPage(READ_ASSET);assert(picture.ready);press(KEY_B);assert(!picture.ready);
     chooseNth(RD_FILE,1);expectPage(READ_ASSET);assert(*str(currentPage()->local,"text"));
     press(KEY_B);choose(RD_SPEAK);assert(speech.phase);choose(RD_PAUSE);assert(speech.paused);choose(RD_STOP);assert(!speech.phase);
+    choose(RD_OPTIONS);choose(RD_CATALOG);expectPage(READ_CATALOG);chooseNth(RD_MODEL,1);
+    choose(RD_INSTALL);accept();expectPage(READ_CATALOG);chooseNth(RD_MODEL,1);choose(RD_REMOVE);accept();
+    choose(RD_MODEL);chooseNth(RD_USE,2);expectPage(READ_OPTIONS);assert(!strcmp(speechVoice,"Reed"));
+    choose(RD_PROVIDER);chooseNth(RD_PROVIDER_USE,1);press(KEY_B);choose(RD_SPEAK);
+    expectPage(READ_SEND);assert(!speech.phase&&!sel);press(KEY_A);assert(!speech.phase);expectPage(READ_ARTICLE);
+    choose(RD_SPEAK);choose(RD_APPROVE);assert(speech.phase);choose(RD_STOP);
+    choose(RD_OPTIONS);choose(RD_PROVIDER);choose(RD_PROVIDER_USE);press(KEY_B);assert(!speechProvider);
     choose(RD_LINK);expectPage(CONFIRM);assert(!strcmp(str(currentPage()->args,"url"),"https://example.invalid/map"));press(KEY_A);
     choose(RD_SOURCE);expectPage(READ_SOURCE);press(KEY_B);choose(RD_REPLY);expectPage(SEND_DRAFT);
     assert(strstr(str(currentPage()->args,"message"),"> ## Trail notes"));choose(D_DISCARD);choose(D_CLEAR);

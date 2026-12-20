@@ -7,7 +7,18 @@ static struct {
     bool predictive,multiline,review;
 } prefs={.alerts=SETTING_ALERTS|SETTING_FINISHED|SETTING_ACTION|SETTING_GUEST|SETTING_TOAST};
 static int speechRate=100;
-static char speechVoice[96],speechLanguage[16]="auto";
+static char speechVoice[161],speechLanguage[17]="auto",speechModel[161];
+static int speechProvider;
+static bool speechIncludeCode,speechLocalSpeed;
+static const char *const speechProviders[]={"Host model","Grok TTS","OpenRouter","ElevenLabs"};
+static const char *const voiceCatalogs[]={
+    "/api/voice/synthesis/local/models","/api/voice/synthesis/xai/models",
+    "/api/voice/synthesis/openrouter/models","/api/voice/synthesis/elevenlabs/models"};
+#ifndef T3DS_SIM
+static const char *const voiceStreams[]={
+    "/api/voice/synthesis/local/stream","/api/voice/synthesis/xai/stream",
+    "/api/voice/synthesis/openrouter/stream","/api/voice/synthesis/elevenlabs/stream"};
+#endif
 static json_t *activityTimes;
 static void activityReset(void);
 static void settingsOpen(int id);
@@ -32,6 +43,8 @@ static void applyPreferences(json_t *v){
     speechRate=rate>=75&&rate%25==0?rate:100;
     if(*str(v,"language"))COPY(speechLanguage,str(v,"language"));
     COPY(speechVoice,str(v,"voice"));
+    COPY(speechModel,str(v,"speechModel"));speechProvider=prefNumber(v,"synthesis",0,3);
+    speechIncludeCode=json_is_true(GET(v,"readCode"));speechLocalSpeed=json_is_true(GET(v,"localSpeed"));
     if(json_is_object(GET(v,"seen"))){
         json_decref(activityTimes);activityTimes=json_object();
         const char *key;json_t *it;
@@ -46,6 +59,8 @@ static json_t *preferenceData(void){
     json_t *v=json_pack("{s:i,s:i,s:i,s:b,s:b,s:b,s:i,s:s,s:s}","theme",prefs.theme,"alerts",prefs.alerts,
         "send",prefs.delivery,"predict",prefs.predictive,"lines",prefs.multiline,"review",prefs.review,
         "speed",speechRate,"language",speechLanguage,"voice",speechVoice);
+    json_object_set_new(v,"synthesis",json_integer(speechProvider));json_object_set_new(v,"speechModel",json_string(speechModel));
+    json_object_set_new(v,"readCode",json_boolean(speechIncludeCode));json_object_set_new(v,"localSpeed",json_boolean(speechLocalSpeed));
     if(activityTimes)json_object_set(v,"seen",activityTimes);
     return v;
 }

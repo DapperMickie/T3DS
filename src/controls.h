@@ -103,6 +103,7 @@ static void moveFocus(int delta){
     }
 }
 static bool input(u32 k){
+    if(cameraMode){touching=false;pressRow=-1;return viewfinderInput(k);}
     if(termPage()){
         if(term.keyboard){touching=false;pressRow=-1;return termInput(k);}
         if(termMove(k))return true;

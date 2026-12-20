@@ -276,8 +276,14 @@ static int rowIcon(int page,int code){
         }
         break;
     case READER:case READ_ARTICLE:case READ_ASSET:case READ_APP:case READ_ACTION:case READ_SOURCE:
-    case READ_OPTIONS:case READ_APP_INFO:case READ_APP_RESULT:
+    case READ_OPTIONS:case READ_APP_INFO:case READ_APP_RESULT:case READ_CATALOG:case READ_VOICES:case READ_PROVIDER:case READ_SEND:
         switch(code){
+        case RD_CATALOG:case RD_PROVIDER:case RD_PROVIDER_USE:return IC_SERVER;
+        case RD_CODE:return IC_CODE;
+        case RD_MODEL:case RD_USE:return IC_VOLUME;
+        case RD_INSTALL:return IC_ARROW_DOWN;
+        case RD_ABORT:case RD_REMOVE:return IC_TRASH;
+        case RD_APPROVE:return IC_CHECK;
         case RD_PICK:case RD_ARTICLE:return IC_MESSAGE;
         case RD_FILE:case RD_APP_RESOURCE:return IC_FILE_TEXT;
         case RD_LINK:case RD_OPEN:return IC_EXTERNAL_LINK;

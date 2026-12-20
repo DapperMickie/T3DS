@@ -121,10 +121,15 @@ static bool mediaStart(MediaBody *b,const char *path,const char *post,size_t lim
     Host *h=&hosts[current];
     const char *authKey=liveKeys[current];
     const char audioPrefix[]="/api/voice/synthesis/audio?token=";
-    bool session=!post&&!strcmp(path,"/api/auth/session");
+    bool session=!post&&!strcmp(path,"/api/auth/session"),synthesis=false;
+    for(int i=0;i<4;i++){
+        if(!post&&!strcmp(path,voiceCatalogs[i]))session=true;
+        if(post&&!strcmp(path,voiceStreams[i]))synthesis=true;
+    }
     if(post||session){
         if(!*authKey||strpbrk(authKey,"\r\n"))return false;
-        if(!session&&strcmp(path,"/api/voice/synthesis/local/stream")&&
+        if(!session&&!synthesis&&strcmp(path,"/api/voice/synthesis/local/models/download")&&
+           strcmp(path,"/api/voice/synthesis/local/models/cancel")&&strcmp(path,"/api/voice/synthesis/local/models/remove")&&
            strcmp(path,"/api/auth/clients/revoke")&&strcmp(path,"/api/auth/pairing-links/revoke")&&
            strcmp(path,"/api/auth/connect-devices/approve")&&strcmp(path,"/api/auth/connect-devices/revoke"))return false;
     }else if(!assetPathAllowed(path)){

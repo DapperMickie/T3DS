@@ -3,6 +3,17 @@
 static json_t *sampleSettings,*sampleAuth,*sampleAccess;
 static bool sampleAdmin=true;
 static json_t *simAccountReply(const char *tag,json_t *args){
+    if(!strncmp(tag,"/api/voice/synthesis/",21)){
+        static bool downloaded=false;
+        if(strstr(tag,"/download"))downloaded=true;
+        if(strstr(tag,"/remove"))downloaded=false;
+        json_t *list=json_loads("{\"defaultModel\":\"studio\",\"speedAppliedByProvider\":true,\"models\":["
+            "{\"id\":\"studio\",\"name\":\"Studio\",\"voices\":[\"Dawn\",\"Reed\"],\"languages\":[\"en\",\"nl\"],"
+            "\"description\":\"A clear voice for short messages.\"},"
+            "{\"id\":\"compact\",\"name\":\"Compact\",\"voices\":[\"River\"],\"install\":{\"state\":\"downloadable\",\"size\":73400320}}]}",0,NULL);
+        if(downloaded)json_object_set_new(GET(json_array_get(GET(list,"models"),1),"install"),"state",json_string("installed"));
+        return list;
+    }
     if(!sampleSettings)sampleSettings=json_loads(
         "{\"providerInstances\":{\"codex\":{\"driver\":\"codex\",\"usageAccess\":\"allowed\",\"enabled\":true}},"
         "\"responseStreamingMode\":\"paragraph\",\"autoResumeLimitedThreads\":true,\"defaultRuntimeMode\":\"approval-required\","

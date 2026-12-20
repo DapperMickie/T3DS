@@ -4,21 +4,23 @@
 static MediaBody accountBody;
 static void accountHttpClear(void){mediaDiscard(&accountBody);}
 static void accountHttpStep(void){
+    bool voices=!strncmp(foreground.tag,"/api/voice/synthesis/",21);
     if(!accountBody.conn){
         char *payload=foreground.write?json_dumps(foreground.args,JSON_COMPACT):NULL;
-        bool ok=(!foreground.write||payload)&&mediaStart(&accountBody,foreground.tag,payload,262144);
+        bool ok=(!foreground.write||payload)&&mediaStart(&accountBody,foreground.tag,payload,voices?1048576:262144);
         if(payload){wipeBytes(payload,strlen(payload));free(payload);}
         if(!ok){remoteError("Cannot reach the account service");return;}
     }
     if(!mediaStep(&accountBody)){
         accountHttpClear();
-        remoteError(foreground.write?"Change not confirmed. Check access on the host":"Session unavailable. Check your pairing");
+        remoteError(voices?"Voice catalog unavailable. Check host settings and access":
+            foreground.write?"Change not confirmed. Check access on the host":"Session unavailable. Check your pairing");
         return;
     }
     if(!accountBody.complete)return;
     json_t *v=json_loadb((char*)accountBody.data,accountBody.size,0,NULL);
     accountHttpClear();
-    if(!json_is_object(v)||(!foreground.write&&!IS(v,"authenticated"))){
+    if(!json_is_object(v)||(voices?!json_is_array(GET(v,"models")):!foreground.write&&!IS(v,"authenticated"))){
         json_decref(v);remoteError("Session unavailable. Check your pairing");return;
     }
     foreground.value=v;foreground.done=true;

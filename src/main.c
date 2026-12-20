@@ -112,7 +112,7 @@ static json_t *mobileRpc(const char *tool,json_t *args);
 static json_t *callTool(const char *tool,json_t *args){
     status[0]=0;
     if(!session[0]){
-        json_t *init=post("initialize",json_pack("{s:s,s:{},s:{s:s,s:s}}","protocolVersion","2025-06-18","capabilities","clientInfo","name","T3DS","version","0.5.0"));
+        json_t *init=post("initialize",json_pack("{s:s,s:{},s:{s:s,s:s}}","protocolVersion","2025-06-18","capabilities","clientInfo","name","T3DS","version","0.6.0"));
         if(!init){json_decref(args);return NULL;}
         json_decref(init);
         json_t *ack=post("notifications/initialized",json_object());
@@ -851,6 +851,7 @@ int main(void) {
         }
         gspWaitForVBlank();
     }
+    closeViewfinder();
     if(ready&&count)savePreferences();
     json_decref(activityTimes);activityTimes=NULL;
     resetNavigation();disconnectLive();if(ssl)sslcExit();

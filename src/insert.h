@@ -283,11 +283,7 @@ static void insertPick(Page *p,int code,int arg){
         if(insertInto(a,0,*str(a,"message")&&code==INS_ADD?"\n\n":"",code==INS_ADD?entry:"\n",""))finishInsert();
     }else if(code==INS_PROMPT||code==INS_SCAN){
         if(code==INS_PROMPT){if(!keyboard("T3 prompt link",""))return;}
-#ifdef T3DS_SIM
-        else strcpy(entry,"https://demo.invalid/new?prompt=Check+the+search+results.");
-#else
-        else if(!scanPairingQr(entry,sizeof entry))return;
-#endif
+        else{openViewfinder(CAM_PROMPT);return;}
         importPrompt(entry);memset(entry,0,sizeof entry);
     }else if(code==INS_IMPORT&&insertInto(a,0,*str(a,"message")?"\n":"",str(p->args,"prompt"),""))finishInsert();
 }

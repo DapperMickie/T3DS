@@ -1,5 +1,5 @@
-/* Read-aloud uses the connected environment's local provider. Keyed
-   cloud providers are never selected implicitly. Audio stays in RAM. */
+/* Local by default. Hosted synthesis requires a separate review for
+   each passage. Audio stays in RAM and plays through the console DSP. */
 #if defined(__3DS__) || (defined(T3DS_SIM) && !defined(T3DS_WEB))
 #define MINIMP3_ONLY_MP3
 #define MINIMP3_NO_SIMD
@@ -39,7 +39,7 @@ static struct {
     MediaBody body;
     short *pcm;ndspWaveBuf waves[4];
     bool dsp,eof;
-    int slot;
+    int slot,speed;
 #endif
 } speech;
 
@@ -77,12 +77,13 @@ static void speakMessage(const char *source,const char *label){
 #ifdef __3DS__
     if(!speechDevice()){speechFail("Audio unavailable. Check DSP firmware");return;}
     if(utf16Length(source)>32000){speechFail("Choose a shorter passage");return;}
-    json_t *args=json_pack("{s:s,s:s,s:s,s:s,s:f}","text",source,"model","","voice",speechVoice,
-                           "language",speechLanguage,"speed",speechRate/100.0);
+    speech.speed=speechLocalSpeed?speechRate:100;
+    json_t *args=json_pack("{s:s,s:s,s:s,s:s,s:f}","text",source,"model",speechModel,"voice",speechVoice,
+                           "language",speechLanguage,"speed",speechLocalSpeed?1.0:speechRate/100.0);
     char *payload=json_dumps(args,JSON_COMPACT);json_decref(args);
-    bool ok=payload&&mediaStart(&speech.body,"/api/voice/synthesis/local/stream",payload,16384);
+    bool ok=payload&&mediaStart(&speech.body,voiceStreams[speechProvider],payload,16384);
     if(payload){memset(payload,0,strlen(payload));free(payload);}
-    if(!ok){speechFail("Local speech unavailable");return;}
+    if(!ok){speechFail("Speech unavailable");return;}
     speech.phase=AUDIO_REQUEST;
 #else
     (void)speechVoice;(void)speechLanguage;speech.phase=AUDIO_PLAYING;
@@ -102,7 +103,15 @@ static bool speechTick(void){
     if(!speech.phase)return false;
 #ifdef __3DS__
     MediaBody *b=&speech.body;
-    if(!mediaStep(b))return speechFail(speech.phase==AUDIO_REQUEST?"Local speech failed. Check host voices":"Audio transfer interrupted");
+    /* Avoid retaining the whole recording or growing the receive buffer
+       indefinitely while paused. Keep the undecoded tail between reads. */
+    if(!b->complete&&speech.phase==AUDIO_PLAYING&&speech.decoder.at>=32768){
+        b->size-=speech.decoder.at;
+        memmove(b->data,b->data+speech.decoder.at,b->size);
+        speech.decoder.at=0;b->data[b->size]=0;
+    }
+    if(!b->complete&&b->size>=196608)b->deadline=osGetTime()+45000;
+    else if(!mediaStep(b))return speechFail(speech.phase==AUDIO_REQUEST?"Speech failed. Check host voices":"Audio transfer interrupted");
     if(speech.phase==AUDIO_REQUEST){
         if(!b->complete)return false;
         json_t *reply=b->size?json_loadb((char*)b->data,b->size,0,NULL):NULL;
@@ -128,7 +137,7 @@ static bool speechTick(void){
         if(n==-2)return speechFail("Unsupported MP3 stream");
         if(n<0){speech.eof=true;break;}
         if(!n)break;
-        ndspChnSetRate(0,(float)speech.decoder.hz);
+        ndspChnSetRate(0,(float)speech.decoder.hz*(speech.speed?speech.speed:100)/100.0f);
         memset(buf,0,sizeof *buf);buf->data_vaddr=pcm;buf->nsamples=n;
         DSP_FlushDataCache(pcm,n*sizeof(short));ndspChnWaveBufAdd(0,buf);
         speech.slot=(speech.slot+1)%4;

@@ -552,6 +552,7 @@ static void drawBottom(void){
 #include "preview-draw.h"
 #include "device-controls.h"
 static void draw(void){
+    if(cameraMode){drawViewfinder();return;}
     if(preview.active)previewDraw();
     else if(onPage()&&currentPage()->kind==READ_ASSET&&picture.ready)memcpy(top.frameBuffer,picture.pixels,sizeof picture.pixels);
     else drawTop();
