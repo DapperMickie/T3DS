@@ -74,6 +74,7 @@ static void popPage(void){
 }
 static void previousPage(void){
     if(saving())return;
+    bool refreshFiles=currentPage()&&IS(currentPage()->local,"refreshFiles");
     int client=depth==1?currentPage()->kind:-1;
     bool environment=currentPage()&&(currentPage()->kind==PAIR_ADD||currentPage()->kind==CONNECTION_INFO);
     stopRemote();popPage();
@@ -84,6 +85,7 @@ static void previousPage(void){
     if(!depth&&environment){showEnvironments();return;}
     if(!depth){leaveOverlay();return;}
     Page *p=currentPage();sel=p->selection;listY=p->y;
+    if(refreshFiles&&p->kind==FLOW_FILES)request("workflows.getDefinition",json_object(),false);
     renderPage();
 }
 static void showPage(int kind,json_t *args){
@@ -138,6 +140,8 @@ static void confirmWrite(const char *tag,json_t *args,const char *name,const cha
 static void confirmFile(Page *p);
 static void checkFile(Page *p,const Remote *r);
 static void checkHostSettings(Page *p,const Remote *r);
+static void checkAutomation(Page *p,const Remote *r);
+static const char *auPreflight(Page *p);
 static void startAsset(Page *p,const Remote *r);
 static void remoteResult(const Remote *r){
     if(!strcmp(r->tag,"pullRequests.list")||!strcmp(r->tag,"issues.list")){receiveTickets(r);return;}
@@ -148,6 +152,7 @@ static void remoteResult(const Remote *r){
     }
     if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"projects.readFile")){checkFile(p,r);return;}
     if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"server.getSettings")){checkHostSettings(p,r);return;}
+    if(p->kind==CONFIRM&&p->mode==2&&auPreflight(p)&&!strcmp(r->tag,auPreflight(p))){checkAutomation(p,r);return;}
     if(r->error[0]){
         COPY(p->error,r->error);
         if(r->write){sel=0;p->mode=1;}
@@ -173,6 +178,8 @@ static void submitWrite(Page *p){
     if(!strcmp(p->command,"server.updateSettings")){
         p->mode=2;request("server.getSettings",json_object(),false);renderPage();return;
     }
+    const char *check=auPreflight(p);
+    if(check){p->mode=2;request(check,json_object(),false);renderPage();return;}
     if(!p->viaMcp){request(p->command,json_incref(p->args),true);renderPage();return;}
     json_t *payload=json_copy(p->args);
     if(!payload){strcpy(status,"Out of memory");return;}
@@ -212,7 +219,7 @@ static void pageText(void){
     if(p->kind==CONFIRM){
         note(str(p->data,"name"),EMPHASIS);note(str(p->data,"target"),FADED);
         gap();
-        if(p->command&&!strcmp(p->command,"projects.writeFile"))codeLines(str(p->data,"preview"),true);
+        if(p->command&&(!strcmp(p->command,"projects.writeFile")||!strcmp(p->command,"workflows.saveDefinition")))codeLines(str(p->data,"preview"),true);
         else note(str(p->data,"preview"),PLAIN);
         if(p->mode==2)note("Checking for newer edits...",FADED);
         if(saving()){gap();note("Waiting for confirmation...",EMPHASIS);}
@@ -258,7 +265,7 @@ static void changeChoice(int delta){
     bool cycle=(p->kind==PREF_DEVICE&&(c==CS_THEME||c==CS_DELIVERY))||(p->kind==READ_OPTIONS&&c==RD_RATE)||(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
                ((p->kind==SEND_DRAFT||p->kind==NEW_DRAFT)&&
                 (c==D_MODE||c==D_FRESH||c==D_RUNTIME||c==D_INTERACTION||c==D_WORKSPACE||c==D_ORIGIN))||
-               (p->kind==SCHEDULE_EDIT&&c==AU_DAY);
+               taskCanCycle(p->kind,c);
     if(cycle)useChoice(c,o->arg,delta);
     else if(delta<0)previousPage();
     else if(!environmentPage(p)&&p->kind!=CONFIRM&&p->kind!=RESULT&&p->kind!=NEW_CHOICE)

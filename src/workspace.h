@@ -11,7 +11,7 @@ static void openWorkHub(json_t *a);
 #include "machine-pages.h"
 #include "thread-pages.h"
 #include "source-pages.h"
-#include "automation-pages.h"
+static bool auNonblank(const char *text);
 #include "composer.h"
 #include "editor.h"
 #include "project-pages.h"
@@ -21,12 +21,14 @@ static void openWorkHub(json_t *a);
 #include "client-settings.h"
 #include "account-http.h"
 #include "account-pages.h"
+#include "automation-pages.h"
 static bool projectScreen(int kind){
     return kind==PROJECT_OPTIONS||kind==PROJECT_ADD||kind==NEW_PROJECT_PATH||kind==PROJECT_ACTIONS;
 }
 static bool newPrScreen(int kind){return kind>=PR_CREATE&&kind<=PR_ACTIONS;}
 static bool automationScreen(int kind){
-    return kind==WORKFLOWS||kind==SCHEDULES||kind==TASK_INFO||kind==WORKFLOW_INFO||kind==FLOW_QUESTION||kind==SCHEDULE_EDIT;
+    return kind==WORKFLOWS||kind==SCHEDULES||kind==TASK_INFO||kind==WORKFLOW_INFO||kind==FLOW_QUESTION||kind==SCHEDULE_EDIT||
+           (kind>=TASK_TRIGGER&&kind<=FLOW_DOCUMENT);
 }
 static bool threadScreen(int kind){
     return kind==APPROVALS||kind==OPTIONS||kind==MODELS||(kind>=QUEUE_PAGE&&kind<=THREAD_PICKER);
@@ -335,9 +337,9 @@ static void workspaceSaved(const Remote *r){
     if(depth>1&&workScreen(&stack[depth-2])){workSaved(r);return;}
     if(newPrScreen(parent)){prCreateSaved(r);return;}
     if(projectScreen(parent)){projectPageSaved(r);return;}
-    if(editorScreen(parent)){editorSaved();return;}
+    if(editorScreen(parent)&&!parentKind(FLOW_DOCUMENT)){editorSaved();return;}
     if(draftScreen(parent)){draftSaved(r);return;}
-    if(automationScreen(parent)){automationPageSaved(r);return;}
+    if(automationScreen(parent)||parentKind(FLOW_DOCUMENT)){automationPageSaved(r);return;}
     if(machineScreen(parent)){machinePageSaved(r);return;}
     if(threadScreen(parent)){threadPageSaved(r);return;}
     if(sourceScreen(parent)){sourcePageSaved(r);return;}

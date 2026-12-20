@@ -6,6 +6,9 @@ enum {
 };
 static const char *tpModes[]={"approval-required","auto-accept-edits","auto","full-access","default","plan"};
 static const char *tpLabels[]={"Ask for approval","Auto-accept edits","Auto","Full access","Default","Plan"};
+static Page *modelDraft(void){
+    Page *draft=parentKind(NEW_DRAFT);return draft?draft:parentKind(SCHEDULE_EDIT);
+}
 static const char *tpValue(json_t *v){
     return json_is_true(v)?"On":json_is_false(v)?"Off":json_is_string(v)?json_string_value(v):"Default";
 }
@@ -140,12 +143,12 @@ static void threadPageRows(Page *p){
         }
         action(TP_SEARCH,"Search all models");
     }else if(p->kind==THREAD_OPTIONS){
-        rowName(p,"Model settings",parentKind(NEW_DRAFT)?"Use model":"Review");
+        rowName(p,"Model settings",modelDraft()?"Use model":"Review");
         EACH(GET(d,"options"),i,v){
             json_t *chosen=tpFind(GET(GET(p->args,"selection"),"options"),str(v,"id"));
             option(TP_SETTING,i,str(v,"id"),tpValue(GET(chosen,"value")),NULL);
         }
-        action(TP_SAVE,parentKind(NEW_DRAFT)?"Use this model":"Review model change");
+        action(TP_SAVE,modelDraft()?"Use this model":"Review model change");
     }else if(p->kind==QUEUE_PAGE){
         rowName(p,"Message queue","Refresh");
         if(p->index)action(W_PREV,"Previous page");
@@ -440,7 +443,7 @@ static void threadPagePick(Page *p,int code,int arg,int delta){
     case TP_CHOOSE:{
         v=json_array_get(GET(d,"models"),arg);
         const char *instance=str(d,"providerInstanceId"),*model=str(v,"id");
-        Page *draft=parentKind(NEW_DRAFT);
+        Page *draft=modelDraft();
         json_t *old=GET(draft?draft->args:parentKind(OPTIONS)->data,"modelSelection");
         bool same=!strcmp(instance,str(old,"instanceId"))&&!strcmp(model,str(old,"model"));
         json_t *selection=json_pack("{s:s,s:s,s:[]}","instanceId",instance,"model",model,"options");
@@ -457,7 +460,7 @@ static void threadPagePick(Page *p,int code,int arg,int delta){
         previousPage();break;
     }
     case TP_SAVE:{
-        Page *draft=parentKind(NEW_DRAFT);
+        Page *draft=modelDraft();
         if(draft){
             Page *picker=parentKind(THREAD_PICKER);
             json_object_set(draft->args,"modelSelection",GET(p->args,"selection"));

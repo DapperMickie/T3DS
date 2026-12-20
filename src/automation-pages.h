@@ -45,12 +45,15 @@ static void auTiming(json_t *s,char *buf,size_t cap){
     }else if(!strcmp(type,"once"))snprintf(buf,cap,"Once %s",str(s,"runAt"));
     else snprintf(buf,cap,"%s",type);
 }
+#include "task-editor.h"
+#include "task-webhook.h"
+#include "workflow-editor.h"
 static void auListRows(Page *p){
     bool runs=p->kind==WORKFLOWS;
     json_t *items=GET(p->data,runs?"runs":"tasks");
-    int n=(int)json_array_size(items),limit=MAX_OPTIONS-2;
+    int n=(int)json_array_size(items),limit=MAX_OPTIONS-3;
     if(p->index>=n)p->index=0;
-    rowName(p,runs?"Workflow runs":"Scheduled tasks","");
+    rowName(p,runs?"Workflow runs":"Scheduled tasks",runs?"Files":"New");
     if(p->index)action(AU_PREV,"Previous page");
     for(int i=p->index;i<n&&i<p->index+limit;i++){
         json_t *v=json_array_get(items,i);
@@ -64,10 +67,11 @@ static void auListRows(Page *p){
                *str(v,"blockedByPolicy")?"Blocked":IS(v,"enabled")?"Enabled":"Paused",sub);
     }
     if(n>p->index+limit)action(AU_NEXT,"Next page");
+    if(p->data)action(runs?AU_FILES:AU_NEW,runs?"Workflow files":"New task");
 }
 static void automationPageRows(Page *p){
-    json_t *v=p->args,*s=GET(v,"schedule"),*run=GET(p->data,"run"),*item;
-    const char *type=str(s,"type"),*state=str(run,"status");
+    json_t *v=p->args,*run=GET(p->data,"run"),*item;
+    const char *state=str(run,"status");
     size_t i;
     switch(p->kind){
     case SCHEDULES:case WORKFLOWS:auListRows(p);break;
@@ -112,21 +116,20 @@ static void automationPageRows(Page *p){
         if(!*str(v,"id"))break;
         if(IS(v,"enabled")||!*str(v,"blockedByPolicy"))action(AU_ENABLE,IS(v,"enabled")?"Pause task":"Enable task");
         action(AU_EDIT,"Edit task");
-        break;
-    case SCHEDULE_EDIT:{
-        rowName(p,"Edit task","");
-        option(AU_TITLE,0,"Title","Edit",str(v,"title"));
-        option(AU_PROMPT,0,"Prompt","Edit",str(v,"prompt"));
-        char timing[128];auTiming(s,timing,sizeof timing);
-        if(!strcmp(type,"interval"))option(AU_TIME,0,"Interval","Edit",timing);
-        if(!strcmp(type,"once"))option(AU_TIME,0,"Run at","Edit",timing);
-        if(!strcmp(type,"fixed_time")){
-            option(AU_TIME,0,"Time of day",str(s,"timeOfDay"),timing);
-            for(int j=0;j<7;j++)option(AU_DAY,j,auDays[j],auDay(s,j)?"On":"Off",NULL);
+        if(!*str(v,"blockedByPolicy")&&strcmp(str(v,"lastRunStatus"),"running")&&strcmp(str(GET(v,"schedule"),"type"),"webhook"))
+            action(AU_RUN_NOW,"Run now");
+        if(*str(v,"threadId"))action(AU_GO_THREAD,"Open thread");
+        if(!strcmp(str(GET(v,"schedule"),"type"),"webhook")){
+            action(AU_DELIVERIES,"Webhook deliveries");
+            if(browserURL(str(GET(v,"webhook"),"url")))action(AU_ADDRESS,"Show private webhook QR");
+            action(AU_ROTATE,"Replace webhook URL");
         }
-        action(AU_SAVE,"Review changes");
+        action(AU_CLONE,"Duplicate as paused task");
+        action(AU_DELETE,"Delete task");
         break;
-    }
+    case FLOW_FILES:case FLOW_DOCUMENT:flowRows(p);break;
+    case TASK_HOOK:case TASK_FILTERS:case TASK_FILTER:hookRows(p);break;
+    default:taskRows(p);break;
     }
 }
 static void auResult(json_t *v){
@@ -155,13 +158,24 @@ static void auTaskText(json_t *v){
 static void automationPageText(Page *p){
     Option *o=sel>=0&&sel<optionCount?&options[sel]:NULL;
     json_t *v=p->args;
+    if(p->kind==FLOW_FILES||p->kind==FLOW_DOCUMENT){flowText(p);return;}
+    if(p->kind==TASK_HOOK||p->kind==TASK_FILTERS||p->kind==TASK_FILTER){hookText(p);return;}
+    if(p->kind==SCHEDULE_EDIT||(p->kind>=TASK_TRIGGER&&p->kind<=TASK_DELIVERY)){taskText(p);return;}
     if(p->kind==SCHEDULES||p->kind==WORKFLOWS){
         if(!p->data)return;
         if(!o){note(p->kind==SCHEDULES?"No scheduled tasks":"No workflow runs",FADED);return;}
         if(o->code==AU_TASK){auTaskText(json_array_get(GET(p->data,"tasks"),o->arg));return;}
-        if(o->code!=AU_RUN){note(o->label,FADED);return;}
+        if(o->code!=AU_RUN){
+            note(o->label,EMPHASIS);gap();
+            if(o->code==AU_NEW)note("Choose a time or webhook and the project to run in. New tasks start paused.",PLAIN);
+            if(o->code==AU_FILES)note("View and edit the workflow definitions on this host.",PLAIN);
+            return;
+        }
         v=json_array_get(GET(p->data,"runs"),o->arg);
-    }else if(p->kind==TASK_INFO||p->kind==SCHEDULE_EDIT){auTaskText(v);return;}
+    }else if(p->kind==TASK_INFO){
+        if(o&&o->code==AU_ADDRESS)note("Keep this code private. Anyone with the URL can send events.",REMOVED);
+        auTaskText(v);return;
+    }
     else if(p->kind==FLOW_QUESTION||(o&&o->code==AU_ASK)){
         if(p->kind!=FLOW_QUESTION)v=json_array_get(auQuestions(p),o->arg);
         json_t *req=GET(v,"request"),*link;size_t i;
@@ -205,33 +219,26 @@ static void auEditTime(json_t *s){
             strcpy(status,"Use 24-hour time HH:MM");return;
         }
         putString(s,"timeOfDay",entry);
-    }else if(!strcmp(type,"once")&&keyboard("ISO time with zone, e.g. 2030-01-15T12:00Z",str(s,"runAt")))
-        putString(s,"runAt",entry);
-}
-static void auSaveTask(json_t *v){
-    Page *original=parentKind(TASK_INFO);
-    if(!original||!*str(v,"id")||strcmp(str(v,"id"),str(original->args,"id")))return;
-    if(json_equal(v,original->args)){strcpy(status,"No changes to save");return;}
-    const char *keys[]={"id","title","prompt","enabled","schedule","projectId","workspaceStrategy",
-                        "modelSelection","runtimeMode","interactionMode",NULL};
-    json_t *input=json_pack("{s:b}","requireExisting",1);
-    for(int i=0;keys[i];i++)if(json_object_set(input,keys[i],GET(v,keys[i]))){
-        json_decref(input);strcpy(status,"Incomplete task. Refresh the list");return;
+    }else if(!strcmp(type,"once")){
+        char date[32];dateLabel(date,sizeof date,stamp(str(s,"runAt")),"%Y-%m-%d %H:%M");
+        if(!keyboard("UTC date and time (YYYY-MM-DD HH:MM)",date))return;
+        time_t until=0;
+        if(!parseWake(entry,&until)){strcpy(status,"Choose a valid future time in UTC");return;}
+        dateLabel(date,sizeof date,until,"%Y-%m-%dT%H:%M:00Z");
+        putString(s,"runAt",date);
     }
-    char timing[128];auTiming(GET(v,"schedule"),timing,sizeof timing);
-    size_t size=strlen(str(v,"title"))+strlen(str(v,"prompt"))+sizeof timing+64;
-    char *preview=malloc(size);
-    if(!preview){json_decref(input);return;}
-    snprintf(preview,size,"%s\n%s   %s\n\n%s",str(v,"title"),IS(v,"enabled")?"Enabled":"Paused",timing,str(v,"prompt"));
-    confirmWrite("scheduledTasks.upsert",input,"Save changes",str(v,"id"),preview,false);free(preview);
 }
 static void automationPagePick(Page *p,int code,int arg,int delta){
     json_t *v=p->args,*s=GET(v,"schedule"),*run=GET(p->data,"run");
     const char *id=str(v,"id"),*rid=str(v,"runId");
-    if(delta&&code!=AU_DAY)return;
+    if(code==-1)code=p->kind==WORKFLOWS?AU_FILES:p->kind==FLOW_FILES?AU_DEFINITION_NEW:p->kind==SCHEDULES?AU_NEW:AU_SAVE;
+    if(delta&&!taskCanCycle(p->kind,code))return;
+    if(code>=AU_FILES&&code<=AU_DOCUMENT_REVIEW){flowPick(p,code,arg);return;}
+    if(p->kind==TASK_FILTER||p->kind==TASK_FILTERS||p->kind==TASK_HOOK){hookPick(p,code,arg,delta);return;}
+    if(code>=AU_NEW){taskPick(p,code,arg,delta);return;}
     switch(code){
     case AU_PREV:case AU_NEXT:{
-        int span=p->kind==WORKFLOW_INFO?p->mode:MAX_OPTIONS-2;
+        int span=p->kind==WORKFLOW_INFO?p->mode:MAX_OPTIONS-3;
         p->index+=code==AU_NEXT?span:-span;
         if(p->index<0)p->index=0;
         sel=listY=p->scroll=0;break;
@@ -298,6 +305,7 @@ static void automationPagePick(Page *p,int code,int arg,int delta){
     }
 }
 static void automationPageSaved(const Remote *r){
+    if(parentKind(FLOW_FILES)){flowSaved(r);return;}
     int kind=!strncmp(r->tag,"workflows.",10)?WORKFLOWS:SCHEDULES;
     Page *list=parentKind(kind);
     if(!list){previousPage();return;}
