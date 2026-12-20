@@ -651,9 +651,10 @@ static void launchDraft(int p,const char *message){
     didLaunch(p,str(r,"threadId"),shortTitle);
     json_decref(r);
 }
+static bool quickCompletion(int projectIndex);
 static void newThread(int p){
     char hint[96];snprintf(hint,sizeof hint,"New thread in %.60s",projs[p].title);
-    if(keyboardButton(hint,"","Start"))launchDraft(p,entry);
+    if(keyboardButton(hint,"","Start")&&!quickCompletion(p))launchDraft(p,entry);
 }
 #ifndef T3DS_SIM
 #include "voice.h"
@@ -662,7 +663,7 @@ static void sendDraft(const char *draft){
     if(!*thread)return;
     char prompt[96];
     snprintf(prompt,sizeof prompt,"Reply to %.67s",title);
-    if(!keyboardButton(prompt,draft,"Send"))return;
+    if(!keyboardButton(prompt,draft,"Send")||quickCompletion(-1))return;
     json_t *r=rpc("t3_thread_send",json_pack("{s:s,s:s,s:s}","threadId",thread,"message",entry,"mode","queue"));
     if(!r)return;
     json_decref(r);

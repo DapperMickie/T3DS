@@ -85,7 +85,7 @@ static json_t *shellThread(json_t *old,const char *id,json_t *it,time_t now){
     if(!t)return NULL;
     if(!old)putString(t,"threadId",id);
     static const char *fields[]={"projectId","title","updatedAt","createdAt","itemCount","activityRunStatus",
-        "pinOrderKey","activeOrderKey","activeOrderAt","unsettledAt","lineage","tags","goal","handoff","pendingBackgroundTasks",
+        "modelSelection","pinOrderKey","activeOrderKey","activeOrderAt","unsettledAt","lineage","tags","goal","handoff","pendingBackgroundTasks",
         "settledOverride","settledAt","snoozedUntil","snoozedAt","waitingForInput","hasPendingApproval","hasPendingUserInput",
         "latestUserAuthoredMessageAt","latestRunRequestedAt","latestRunCompletedAt","pendingGuestMessageCount","hasActionableProposedPlan"};
     for(size_t j=0;j<sizeof fields/sizeof *fields;j++)

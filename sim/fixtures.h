@@ -68,6 +68,16 @@ static json_t *sampleListing(json_t *args,bool issue){
 static json_t *simFiles;
 static int simFileWrites;
 static json_t *simResponse(const char *tag,json_t *args){
+    if(!strcmp(tag,"server.getConfig")||!strcmp(tag,"server.refreshProviders")){
+        const char *inst=str(args,"instanceId");if(!*inst)inst="codex";
+        return json_pack("{s:[{s:s,s:s,s:s,s:b,s:[{s:s,s:s}],s:[{s:s,s:s}],s:[{s:s,s:s,s:s,s:b},{s:s,s:s,s:b},{s:s,s:b,s:b}]}]}",
+            "providers","instanceId",inst,"driver","codex","displayName","Codex","enabled",1,
+            "models","slug","gpt-5.5","name","GPT-5.5",
+            "slashCommands","name","compact","description","Summarize this conversation and free up context.",
+            "skills","name","code-review","displayName","Code review","description","Check a change for regressions and missing tests.", "enabled",1,
+            "name","design","description","Review the layout and interaction.","enabled",1,
+            "name","hidden","enabled",1,"userInvocable",0);
+    }
     json_t *r=simWorkReply(tag,args);
     if(!r)r=simMachineReply(tag,args);
     if(!r)r=simAutomationReply(tag,args);
