@@ -57,6 +57,8 @@ The test suite includes large and malformed responses, synthetic pair links, a f
 
 Run `make -C sim test-wire` from the root to exercise the native WebSocket and image decoders with a local in-memory transport. Install development headers and libraries for wslay, mbedTLS 2.x, libjpeg and libpng in addition to the desktop dependencies. The checks cover fragmented handshakes, frame acknowledgements, JPEG and PNG decoding, remote input and permission changes.
 
+[The camera test](camera-wire.c) feeds changing 640 × 480 frames to the native viewfinder through stand-ins for the console camera service. A QR code appears while the opening button stays held. A different frame arrives before the shutter press. The test checks that quirc decodes the displayed frame only after a new press, then checks a missed scan, touch cancellation, retaking a photo, the saved JPEG’s color, timeouts and cleanup. The actual sensor, exposure and display timing still need hardware testing.
+
 ## Browser build
 
 From `sim/`, use Zig with the wasm32-wasi target, the source of Jansson 2.14 and the same redistributable font sheet as above. Supply the actual font license and attribution.
