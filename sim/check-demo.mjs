@@ -9,6 +9,8 @@ const page = readFileSync(new URL('./out/T3DS.html', import.meta.url), 'utf8');
 const scenes = JSON.parse(readFileSync(new URL('./scenes.json', import.meta.url), 'utf8'));
 const decode = value => gunzipSync(Buffer.from(value, 'base64'));
 const [moduleBytes, font] = [...page.matchAll(/uncompress\("([A-Za-z0-9+/=]+)"\)/g)].map(m => decode(m[1]));
+assert(moduleBytes.includes(readFileSync(new URL('../assets/ui.bin', import.meta.url))), 'Demo has a stale UI atlas');
+assert.deepEqual(JSON.parse(page.match(/const scenes=(\{.*\}), explore=/)[1]), scenes, 'Repack the demo after changing scenes');
 const compiled = new WebAssembly.Module(moduleBytes);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -20,6 +22,9 @@ const wasi = {
   },
   random_get: (p, n) => { randomFillSync(new Uint8Array(app.memory.buffer, p, n)); return 0; },
   fd_prestat_get: () => 8,
+  fd_close: () => 8,
+  fd_seek: () => 8,
+  fd_write: () => 8,
   fd_prestat_dir_name: () => 8,
   proc_exit: code => { throw Error('Simulator exited with code ' + code); }
 };
@@ -57,6 +62,27 @@ for (const id of Object.keys(scenes)) {
   const name = start(id);
   assert(name.length, id);
   const a = frame(0), b = frame(1);
+  if (id === 'pairing') {
+    assert.equal(name, 'QR viewfinder');
+    tap(201, 188);
+    assert.equal(cstring(app.pageName()), 'Review pairing');
+    assert(differs(a, frame(0)) && differs(b, frame(1)));
+  }
+  if (id === 'camera') {
+    assert.equal(name, 'Camera');
+    send('a'); assert.equal(cstring(app.pageName()), 'Review photo');
+    send('b'); assert.equal(cstring(app.pageName()), 'Camera');
+    tap(218, 183); assert.equal(cstring(app.pageName()), 'Review photo');
+    send('a'); assert.notEqual(cstring(app.pageName()), 'Review photo');
+  }
+  if (id === 'touch') assert.equal(name, 'Control device');
+  if (id === 'keys' || id === 'zoom') {
+    assert.equal(name, 'Terminal keys');
+    send('select'); assert(differs(a, frame(0)));
+    send('b'); assert.equal(cstring(app.pageName()), 'Terminal output');
+  }
+  if (id === 'snooze') assert.equal(name, 'Snooze until');
+  if (id === 'arrange') assert.equal(name, 'Arrange thread');
   if (id === 'live' || id === 'stream') {
     assert(app.streaming());
     for (let i = 0; i < 10; ++i) app.nextChunk();

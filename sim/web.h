@@ -27,6 +27,7 @@ EXPORT(dispatch) void dispatch(int x,int y,int elapsed){
     asking=false;
     if(!strcmp(key,"stream"))demoStart();
     else if(!strcmp(key,"sidebar"))demoSidebar();
+    else if(!strcmp(key,"inbox"))demoInbox(false);
     else if(!strcmp(key,"rich"))demoRich();
     else if(!strcmp(key,"activity"))demoActivity();
     else if(!strcmp(key,"hold")){

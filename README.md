@@ -14,86 +14,165 @@ A native Nintendo 3DS client for T3 Code. Read a thread on the top screen, use t
 
 The Projects and Threads lists follow the connected host, even with no conversation open. The selection follows a thread as it moves between groups. An amber refresh icon means the client is reconnecting or catching up. Scroll up to read while an answer arrives. Tap the down arrow beside Reply or press **A** on the open thread to catch up.
 
-| Conversation | Current tool | Streaming reply |
-| :---: | :---: | :---: |
-| [![Conversation](docs/screenshots/thread.png)](https://dappermickie.github.io/T3DS/#thread) | [![One line of tool activity](docs/screenshots/activity.png)](https://dappermickie.github.io/T3DS/#activity) | [![An answer arriving](docs/screenshots/stream.png)](https://dappermickie.github.io/T3DS/#stream) |
-
 | Projects | Thread groups | Thread actions |
 | :---: | :---: | :---: |
-| [![Projects on both 3DS screens](docs/screenshots/sidebar.png)](https://dappermickie.github.io/T3DS/#projects) | [![Thread groups on both 3DS screens](docs/screenshots/threads.png)](https://dappermickie.github.io/T3DS/#threads) | [![Thread actions on both 3DS screens](docs/screenshots/actions.png)](https://dappermickie.github.io/T3DS/#actions) |
+| [![Projects on the two 3DS screens](docs/screenshots/sidebar.png)](https://dappermickie.github.io/T3DS/#projects) | [![Thread groups on the two 3DS screens](docs/screenshots/threads.png)](https://dappermickie.github.io/T3DS/#threads) | [![Thread actions on the two 3DS screens](docs/screenshots/actions.png)](https://dappermickie.github.io/T3DS/#actions) |
 
-**Usage** puts the report on the top screen. Tap a model or provider on the lower screen, or drag across the lower chart to [inspect an hour](https://dappermickie.github.io/T3DS/#inspect). Cost is an estimate based on token prices. Limits and reset times come from the provider.
-
-| Cost | Tokens | Provider limits |
+| Conversation | Running a tool | Streaming reply |
 | :---: | :---: | :---: |
-| [![Cost on both 3DS screens](docs/screenshots/cost.png)](https://dappermickie.github.io/T3DS/#cost) | [![Tokens on both 3DS screens](docs/screenshots/tokens.png)](https://dappermickie.github.io/T3DS/#tokens) | [![Provider limits on both 3DS screens](docs/screenshots/limits.png)](https://dappermickie.github.io/T3DS/#limits) |
+| [![Conversation on the two 3DS screens](docs/screenshots/thread.png)](https://dappermickie.github.io/T3DS/#thread) | [![Running a tool on the two 3DS screens](docs/screenshots/activity.png)](https://dappermickie.github.io/T3DS/#activity) | [![Streaming reply on the two 3DS screens](docs/screenshots/stream.png)](https://dappermickie.github.io/T3DS/#stream) |
+
+**New in 0.6** · Try the [live keyboard](https://dappermickie.github.io/T3DS/#keys), [device controls](https://dappermickie.github.io/T3DS/#touch) or [QR viewfinder](https://dappermickie.github.io/T3DS/#pairing). Each demo opens at the relevant screen. Tap **Scan QR** to see how T3DS asks you to review a pairing.
+
+| Terminal keyboard | Control a device | Pair by QR |
+| :---: | :---: | :---: |
+| [![Terminal keyboard on the two 3DS screens](docs/screenshots/keys.png)](https://dappermickie.github.io/T3DS/#keys) | [![Control a device on the two 3DS screens](docs/screenshots/touch.png)](https://dappermickie.github.io/T3DS/#touch) | [![Pair by QR on the two 3DS screens](docs/screenshots/pairing.png)](https://dappermickie.github.io/T3DS/#pairing) |
 
 <details>
-<summary>Compose a message, attach files and manage a run</summary>
+<summary>Read Markdown, view attachments, open apps and listen to a reply</summary>
 
-| New thread | Reply & dictation | Attachments |
-| :---: | :---: | :---: |
-| [![New thread on both 3DS screens](docs/screenshots/draft.png)](https://dappermickie.github.io/T3DS/#draft) | [![Reply & dictation on both 3DS screens](docs/screenshots/reply.png)](https://dappermickie.github.io/T3DS/#reply) | [![Attachments on both 3DS screens](docs/screenshots/attachments.png)](https://dappermickie.github.io/T3DS/#attachments) |
+Open a thread and press **Right → Messages, apps & files**. Choose a message to follow a link, inspect an attachment, quote the text or play it aloud. Published HTML and app resources can open in the host’s browser. Check the destination and inputs before allowing an app action.
 
-| Message queue | Approvals | Model & permissions |
+| Markdown & inline images | Read a message | Image viewer |
 | :---: | :---: | :---: |
-| [![Message queue on both 3DS screens](docs/screenshots/queue.png)](https://dappermickie.github.io/T3DS/#queue) | [![Approvals on both 3DS screens](docs/screenshots/approvals.png)](https://dappermickie.github.io/T3DS/#approvals) | [![Model & permissions on both 3DS screens](docs/screenshots/model.png)](https://dappermickie.github.io/T3DS/#model) |
+| [![Markdown & inline images on the two 3DS screens](docs/screenshots/rich.png)](https://dappermickie.github.io/T3DS/#rich) | [![Read a message on the two 3DS screens](docs/screenshots/reader.png)](https://dappermickie.github.io/T3DS/#reader) | [![Image viewer on the two 3DS screens](docs/screenshots/image.png)](https://dappermickie.github.io/T3DS/#image) |
+
+| Embedded app | Read aloud |
+| :---: | :---: |
+| [![Embedded app on the two 3DS screens](docs/screenshots/app.png)](https://dappermickie.github.io/T3DS/#app) | [![Read aloud on the two 3DS screens](docs/screenshots/voices.png)](https://dappermickie.github.io/T3DS/#voices) |
+
+</details>
+
+<details>
+<summary>Compose a message, attach a photo and manage the queue</summary>
+
+Use **Reply options → Skills, commands & more** to complete a skill, slash command, file path or model. Choose **Attachments → Take a photo** to compose a shot. Press **A** to freeze it, then **B** to retake or **A** to add it. Review the draft before sending.
+
+| New thread | Reply & dictation | Skills and references |
+| :---: | :---: | :---: |
+| [![New thread on the two 3DS screens](docs/screenshots/draft.png)](https://dappermickie.github.io/T3DS/#draft) | [![Reply & dictation on the two 3DS screens](docs/screenshots/reply.png)](https://dappermickie.github.io/T3DS/#reply) | [![Skills and references on the two 3DS screens](docs/screenshots/insert.png)](https://dappermickie.github.io/T3DS/#insert) |
+
+| Choose a skill | Attachments | Photo viewfinder |
+| :---: | :---: | :---: |
+| [![Choose a skill on the two 3DS screens](docs/screenshots/skills.png)](https://dappermickie.github.io/T3DS/#skills) | [![Attachments on the two 3DS screens](docs/screenshots/attachments.png)](https://dappermickie.github.io/T3DS/#attachments) | [![Photo viewfinder on the two 3DS screens](docs/screenshots/camera.png)](https://dappermickie.github.io/T3DS/#camera) |
+
+| Review a photo | Model & permissions |
+| :---: | :---: |
+| [![Review a photo on the two 3DS screens](docs/screenshots/photo.png)](https://dappermickie.github.io/T3DS/#photo) | [![Model & permissions on the two 3DS screens](docs/screenshots/model.png)](https://dappermickie.github.io/T3DS/#model) |
+
+| Message queue | Approvals |
+| :---: | :---: |
+| [![Message queue on the two 3DS screens](docs/screenshots/queue.png)](https://dappermickie.github.io/T3DS/#queue) | [![Approvals on the two 3DS screens](docs/screenshots/approvals.png)](https://dappermickie.github.io/T3DS/#approvals) |
+
+</details>
+
+<details>
+<summary>Organize threads, set a goal, start a side chat or hand off work</summary>
+
+Press **Right → Organize thread** to set a custom snooze time, reorder active or pinned threads, change a group or add a tag. **Goals, agents & handoff** brings together the goal, linked computers, side chats, agents, guest messages and background work.
+
+| Thread activity | Thread goal | Hand off to a machine |
+| :---: | :---: | :---: |
+| [![Thread activity on the two 3DS screens](docs/screenshots/hub.png)](https://dappermickie.github.io/T3DS/#hub) | [![Thread goal on the two 3DS screens](docs/screenshots/goal.png)](https://dappermickie.github.io/T3DS/#goal) | [![Hand off to a machine on the two 3DS screens](docs/screenshots/handoff.png)](https://dappermickie.github.io/T3DS/#handoff) |
+
+| Subagent | Guest sharing |
+| :---: | :---: |
+| [![Subagent on the two 3DS screens](docs/screenshots/agent.png)](https://dappermickie.github.io/T3DS/#agent) | [![Guest sharing on the two 3DS screens](docs/screenshots/guest.png)](https://dappermickie.github.io/T3DS/#guest) |
+
+| Arrange threads | Custom snooze |
+| :---: | :---: |
+| [![Arrange threads on the two 3DS screens](docs/screenshots/arrange.png)](https://dappermickie.github.io/T3DS/#arrange) | [![Custom snooze on the two 3DS screens](docs/screenshots/snooze.png)](https://dappermickie.github.io/T3DS/#snooze) |
+
+</details>
+
+<details>
+<summary>Inspect cost, tokens and provider limits</summary>
+
+The report fills the top screen. Tap a model or provider on the lower screen, or drag across the lower chart to inspect an hour. Cost is an estimate based on token prices. Limits and reset times come from the provider.
+
+| Cost | Tokens |
+| :---: | :---: |
+| [![Cost on the two 3DS screens](docs/screenshots/cost.png)](https://dappermickie.github.io/T3DS/#cost) | [![Tokens on the two 3DS screens](docs/screenshots/tokens.png)](https://dappermickie.github.io/T3DS/#tokens) |
+
+| Provider limits | Inspect an hour |
+| :---: | :---: |
+| [![Provider limits on the two 3DS screens](docs/screenshots/limits.png)](https://dappermickie.github.io/T3DS/#limits) | [![Inspect an hour on the two 3DS screens](docs/screenshots/inspect.png)](https://dappermickie.github.io/T3DS/#inspect) |
 
 </details>
 
 <details>
 <summary>Review pull requests and work through issues</summary>
 
+Use **PRs** or **Issues** to switch repositories, read a discussion, check a build or respond. The host chooses the base and generates a new PR’s title and description.
+
 | Pull requests | Review a diff | PR checks |
 | :---: | :---: | :---: |
-| [![Pull requests on both 3DS screens](docs/screenshots/prs.png)](https://dappermickie.github.io/T3DS/#prs) | [![Review a diff on both 3DS screens](docs/screenshots/diff.png)](https://dappermickie.github.io/T3DS/#diff) | [![PR checks on both 3DS screens](docs/screenshots/checks.png)](https://dappermickie.github.io/T3DS/#checks) |
+| [![Pull requests on the two 3DS screens](docs/screenshots/prs.png)](https://dappermickie.github.io/T3DS/#prs) | [![Review a diff on the two 3DS screens](docs/screenshots/diff.png)](https://dappermickie.github.io/T3DS/#diff) | [![PR checks on the two 3DS screens](docs/screenshots/checks.png)](https://dappermickie.github.io/T3DS/#checks) |
 
-| Issues | Discussion | New issue |
-| :---: | :---: | :---: |
-| [![Issues on both 3DS screens](docs/screenshots/issues.png)](https://dappermickie.github.io/T3DS/#issues) | [![Discussion on both 3DS screens](docs/screenshots/discussion.png)](https://dappermickie.github.io/T3DS/#discussion) | [![New issue on both 3DS screens](docs/screenshots/newissue.png)](https://dappermickie.github.io/T3DS/#newissue) |
-
-| Open a PR | Emoji reactions |
+| Open a PR | Issues |
 | :---: | :---: |
-| [![Open a PR on both 3DS screens](docs/screenshots/newpr.png)](https://dappermickie.github.io/T3DS/#newpr) | [![Choose or remove a reaction](docs/screenshots/reactions.png)](https://dappermickie.github.io/T3DS/#reactions) |
+| [![Open a PR on the two 3DS screens](docs/screenshots/newpr.png)](https://dappermickie.github.io/T3DS/#newpr) | [![Issues on the two 3DS screens](docs/screenshots/issues.png)](https://dappermickie.github.io/T3DS/#issues) |
+
+| Discussion | Emoji reactions | New issue |
+| :---: | :---: | :---: |
+| [![Discussion on the two 3DS screens](docs/screenshots/discussion.png)](https://dappermickie.github.io/T3DS/#discussion) | [![Emoji reactions on the two 3DS screens](docs/screenshots/reactions.png)](https://dappermickie.github.io/T3DS/#reactions) | [![New issue on the two 3DS screens](docs/screenshots/newissue.png)](https://dappermickie.github.io/T3DS/#newissue) |
 
 </details>
 
 <details>
-<summary>Browse files, review changes and use a remote machine</summary>
+<summary>Browse files, review changes and control a remote machine</summary>
+
+Press **Right → Files, Git & terminal** on a thread. Choose **Terminal** to attach to a shell, **Browser previews** for a server tab or **Devices** for a connected emulator or simulator.
 
 | Workspace | File editor | Local changes |
 | :---: | :---: | :---: |
-| [![Workspace on both 3DS screens](docs/screenshots/workspace.png)](https://dappermickie.github.io/T3DS/#workspace) | [![File editor on both 3DS screens](docs/screenshots/editor.png)](https://dappermickie.github.io/T3DS/#editor) | [![Local changes on both 3DS screens](docs/screenshots/changes.png)](https://dappermickie.github.io/T3DS/#changes) |
+| [![Workspace on the two 3DS screens](docs/screenshots/workspace.png)](https://dappermickie.github.io/T3DS/#workspace) | [![File editor on the two 3DS screens](docs/screenshots/editor.png)](https://dappermickie.github.io/T3DS/#editor) | [![Local changes on the two 3DS screens](docs/screenshots/changes.png)](https://dappermickie.github.io/T3DS/#changes) |
 
-| Commit files | Branches & worktrees | Live terminal |
-| :---: | :---: | :---: |
-| [![Commit files on both 3DS screens](docs/screenshots/commit.png)](https://dappermickie.github.io/T3DS/#commit) | [![Branches & worktrees on both 3DS screens](docs/screenshots/branches.png)](https://dappermickie.github.io/T3DS/#branches) | [![Live terminal on both 3DS screens](docs/screenshots/terminal.png)](https://dappermickie.github.io/T3DS/#terminal) |
-
-| Browser preview | Device preview |
+| Branches & worktrees | Commit files |
 | :---: | :---: |
-| [![Browser preview on both 3DS screens](docs/screenshots/browser.png)](https://dappermickie.github.io/T3DS/#browser) | [![Device preview on both 3DS screens](docs/screenshots/device.png)](https://dappermickie.github.io/T3DS/#device) |
+| [![Branches & worktrees on the two 3DS screens](docs/screenshots/branches.png)](https://dappermickie.github.io/T3DS/#branches) | [![Commit files on the two 3DS screens](docs/screenshots/commit.png)](https://dappermickie.github.io/T3DS/#commit) |
+
+| Live terminal | Zoomed terminal |
+| :---: | :---: |
+| [![Live terminal on the two 3DS screens](docs/screenshots/terminal.png)](https://dappermickie.github.io/T3DS/#terminal) | [![Zoomed terminal on the two 3DS screens](docs/screenshots/zoom.png)](https://dappermickie.github.io/T3DS/#zoom) |
+
+| Control a browser | Device preview |
+| :---: | :---: |
+| [![Control a browser on the two 3DS screens](docs/screenshots/browser.png)](https://dappermickie.github.io/T3DS/#browser) | [![Device preview on the two 3DS screens](docs/screenshots/device.png)](https://dappermickie.github.io/T3DS/#device) |
 
 </details>
 
 <details>
-<summary>Manage projects, workflows and environments</summary>
+<summary>Manage projects, workflows, schedules and webhooks</summary>
 
-| Project settings | Workflows | Scheduled tasks |
-| :---: | :---: | :---: |
-| [![Project settings on both 3DS screens](docs/screenshots/manage.png)](https://dappermickie.github.io/T3DS/#manage) | [![Workflows on both 3DS screens](docs/screenshots/workflows.png)](https://dappermickie.github.io/T3DS/#workflows) | [![Scheduled tasks on both 3DS screens](docs/screenshots/schedule.png)](https://dappermickie.github.io/T3DS/#schedule) |
+Press **Right** on a project for project settings, workflows and scheduled tasks. Check the host, project and schedule before enabling a new task. Use the workflow editor to update a definition or inspect a run to answer a pending question.
 
-| Settings | Environments | Pair by QR |
+| Project settings | Workflows | Workflow editor |
 | :---: | :---: | :---: |
-| [![Settings on both 3DS screens](docs/screenshots/settings.png)](https://dappermickie.github.io/T3DS/#settings) | [![Environments on both 3DS screens](docs/screenshots/environments.png)](https://dappermickie.github.io/T3DS/#environments) | [![Pair by QR on both 3DS screens](docs/screenshots/pairing.png)](https://dappermickie.github.io/T3DS/#pairing) |
+| [![Project settings on the two 3DS screens](docs/screenshots/manage.png)](https://dappermickie.github.io/T3DS/#manage) | [![Workflows on the two 3DS screens](docs/screenshots/workflows.png)](https://dappermickie.github.io/T3DS/#workflows) | [![Workflow editor on the two 3DS screens](docs/screenshots/definitions.png)](https://dappermickie.github.io/T3DS/#definitions) |
+
+| Scheduled tasks | Create a task | Webhook deliveries |
+| :---: | :---: | :---: |
+| [![Scheduled tasks on the two 3DS screens](docs/screenshots/schedule.png)](https://dappermickie.github.io/T3DS/#schedule) | [![Create a task on the two 3DS screens](docs/screenshots/newtask.png)](https://dappermickie.github.io/T3DS/#newtask) | [![Webhook deliveries on the two 3DS screens](docs/screenshots/webhook.png)](https://dappermickie.github.io/T3DS/#webhook) |
 
 </details>
 
 <details>
-<summary>Inspect a usage chart</summary>
+<summary>Choose a machine, manage host access and personalize the handheld</summary>
 
-| Inspect an hour |
-| :---: |
-| [![Inspect an hour on both 3DS screens](docs/screenshots/inspect.png)](https://dappermickie.github.io/T3DS/#inspect) |
+Press **SELECT** to open Settings. Pick the startup tab, adjust how you type, choose when to see progress or configure alerts. **Host & accounts** shows what your current session can manage.
+
+| Settings | Theme and controls | Notifications |
+| :---: | :---: | :---: |
+| [![Settings on the two 3DS screens](docs/screenshots/settings.png)](https://dappermickie.github.io/T3DS/#settings) | [![Theme and controls on the two 3DS screens](docs/screenshots/theme.png)](https://dappermickie.github.io/T3DS/#theme) | [![Notifications on the two 3DS screens](docs/screenshots/alerts.png)](https://dappermickie.github.io/T3DS/#alerts) |
+
+| Environments | Review pairing |
+| :---: | :---: |
+| [![Environments on the two 3DS screens](docs/screenshots/environments.png)](https://dappermickie.github.io/T3DS/#environments) | [![Review pairing on the two 3DS screens](docs/screenshots/paired.png)](https://dappermickie.github.io/T3DS/#paired) |
+
+| Host & accounts | Provider accounts | Connected devices |
+| :---: | :---: | :---: |
+| [![Host & accounts on the two 3DS screens](docs/screenshots/account.png)](https://dappermickie.github.io/T3DS/#account) | [![Provider accounts on the two 3DS screens](docs/screenshots/providers.png)](https://dappermickie.github.io/T3DS/#providers) | [![Connected devices on the two 3DS screens](docs/screenshots/access.png)](https://dappermickie.github.io/T3DS/#access) |
 
 </details>
 
@@ -102,8 +181,8 @@ The Projects and Threads lists follow the connected host, even with no conversat
 1. **On your computer**, start T3 Code and allow its HTTP server to listen on its Tailscale IPv4 address. Check the port and restrict access to trusted devices using the firewall and your tailnet policy. Open the pairing QR in T3 Code or run `t3 pair`.
 2. **On the SD card**, put [T3DS.3dsx](https://github.com/DapperMickie/T3DS/releases/latest/download/T3DS.3dsx) in `/3ds/T3DS/`. The optional CIA uses the same configuration folder. When upgrading, keep your existing configuration and `node.state`.
 3. **First tailnet registration only** — Put a one-use, non-ephemeral [Tailscale auth key](https://login.tailscale.com/admin/settings/keys) in `/3ds/T3DS/auth.key`. Check the system clock and launch T3DS. Remove `auth.key` once the console has joined and saved `node.state`.
-4. **On the 3DS**, press **SELECT → Environments → X → Scan pairing QR**. With no saved machines, start at **Add environment**. Use **Enter a pairing code** if the camera cannot read the QR.
-5. **Review the destination**. If the QR contains a hostname, LAN address or HTTPS URL, enter that same computer’s Tailscale IPv4 and direct T3 HTTP port. Check the name and address before choosing **Pair & switch**. If prompted, approve on the computer and choose **Check approval** on the handheld.
+4. **On the 3DS**, press **SELECT → Environments → X → Scan pairing QR**. With no saved machines, start at **Add environment**. Frame all four corners on the upper screen. Press **A** or **R**, or tap **Scan QR**. A failed scan leaves the camera open. **B** cancels. You can also choose **Enter a pairing code**.
+5. **Review the destination**. If the QR contains a hostname, LAN address or HTTPS URL, enter that same computer’s Tailscale IPv4 and direct T3 HTTP port. Check the name, address and **Permissions** before choosing **Pair & switch**. The default profile can edit files and operate terminals. Choose **Settings** or **Admin** only if you need additional host permissions. If prompted, approve on the computer and choose **Check approval** on the handheld.
 
 Save up to **eight environments**. Press **A** to switch, or **Right** on a saved machine to manage it. Scanning the same paired address and port again lets you replace its session. Forgetting a machine removes the local profile. Revoke its session on the host to disable access.
 
@@ -125,6 +204,8 @@ Paired machines use T3’s mobile WebSocket calls. Direct profiles with a matchi
 | Read and edit files | `filesystem:read` and `filesystem:write` |
 | Read and control a shell | `terminal:read` and `terminal:operate` |
 | Control remote previews | `preview:operate` |
+| Change provider and host settings | `providers:manage` and `settings:write` |
+| Manage connected clients | `access:read` and `access:write` |
 
 If a previously working connection fails, check the 3DS clock, the host’s listening address and port, and session expiry. After moving the clock backwards, leave the app open briefly and press **Y** to reconnect before replacing the saved identity.
 
@@ -149,6 +230,16 @@ In **Usage**, press left or right for Cost, Tokens or Limits. Up and down select
 
 **For files and shells**, select a thread and press **Right → Files, Git & terminal**. Review the destination and changes before confirming. For attachments, put files in `/3ds/T3DS/attachments/` or select a workspace text file in the composer. A message can have up to eight attachments. SD images can be up to 10 MiB each and other SD files up to 50 MiB each.
 
+### Work in a terminal
+
+Choose **Terminal → a shell → Live keyboard** for immediate keystrokes. **X** pastes text without pressing Enter, **A** sends Enter, **Y** toggles function keys, **L / R** send Escape and Tab, and **SELECT** zooms. Pan with the Circle Pad. **B** closes the keyboard while the shell keeps running. Use **Send command** to review a line before submitting it.
+
+The display follows the existing terminal size. **Resize shared PTY** affects everyone attached to that shell. T3DS asks before changing it.
+
+### Control a device
+
+Choose **Devices → a running device → Control on 3DS**. Tap or drag on the lower display. **X** types, **A** sends Enter, **L** sends Back or Escape, **R** goes Home and **B** leaves control. **Watch device** only requests screenshots. Device input needs a compatible Android emulator or iOS simulator service on the host.
+
 ### Control a browser on the host
 
 Select a thread and press **Right → Browser previews**. Pick a server tab and choose **Watch live preview** or **Control on 3DS**. To start fresh, choose **Open URL on 3DS**. For a desktop-only tab, **Open a copy on 3DS** opens its address on the server. Sign-ins and unsaved form contents may differ.
@@ -163,6 +254,11 @@ Select a thread and press **Right → Browser previews**. Pick a server tab and 
 | L / R / Y | Back, forward or reload. |
 | SELECT | Switch between the 400 × 240 and 800 × 480 viewports. |
 | URL | Enter another HTTP or HTTPS address. |
+
+### Listen to messages and receive alerts
+
+- **SELECT → Display & input → Read-aloud voice & speed** selects a provider, model, voice and playback speed. Host-local synthesis is the default. Choose a cloud provider only if you want to send the selected text to that service. T3DS asks before each cloud passage. Playback requires a configured voice on the host and DSP firmware on the 3DS.
+- **SELECT → Notifications** controls the activity inbox, in-app banners and optional HOME notices. The app receives live updates while connected and checks for recent activity on return. A closed app cannot receive new notices. HOME notices omit conversation titles and messages.
 
 <details>
 <summary>Optional voice dictation</summary>
@@ -181,12 +277,12 @@ Tap **Mic** in a thread or press **ZR** on New 3DS. Record up to 30 seconds. Pre
 
 The client targets T3’s orchestration protocol 2. Some operations can pause input while waiting for the host. If a send times out, check the thread before retrying.
 
-- Browser control requires a compatible server tab and permission. Device screenshots remain view-only. The terminal shows a limited text history and accepts confirmed input.
+- Browser control requires a compatible server tab and permission. Device previews use periodic screenshots. Local terminal history is bounded to 600 lines and 1.5 MiB. Large shell windows may require panning.
 - The editor works with complete text files up to 256 KiB. It checks for changes before saving, but another writer can still race the save.
-- PR creation uses the host’s chosen base, title and description. Workflow and scheduled task views operate on existing runs and schedules. Some host features and advanced settings remain desktop-only.
-- Simulator tests cover navigation, streaming, browser input and write confirmations. Live host checks used read-only requests. Physical-console checks still include camera, CIA launch, microphone, font rendering and performance on a real tailnet connection.
+- App documents use the host browser. Apps that require a phone’s embedded runtime or a full MCP Apps message bridge can need the original client.
+- The simulator covers navigation, streaming, the camera shutter, terminal input, remote previews and confirmations. Live integration checks use read-only calls. Camera hardware, audio, HOME delivery and input latency depend on the console and host.
 
-See the [mobile feature comparison](docs/mobile-parity.md) for the remaining gaps.
+See the [mobile feature comparison](docs/mobile-parity.md) for individual limits.
 
 ## Build from source
 
@@ -204,6 +300,6 @@ The [client source](src/) includes [the application entry point](src/main.c). Th
 
 ## License
 
-[GNU AGPL v3](LICENSE). See [third-party notices](notices) and the [quirc license](third_party/quirc/LICENSE). This software is based in part on the work of the Independent JPEG Group. The CIA configuration was adapted from 3DSPokeTrader. The launcher icon uses T3 Code’s production artwork, copyright 2026 T3 Tools Inc., under the [MIT license](notices/t3-code.txt).
+[GNU AGPL v3](LICENSE). See [third-party notices](notices) and the licenses for [quirc](third_party/quirc/LICENSE), [QR Code generator](third_party/qrcodegen/qrcodegen.h), [MD4C](third_party/md4c/LICENSE.md), [libvterm](third_party/libvterm/LICENSE) and [minimp3](third_party/minimp3/LICENSE). This software is based in part on the work of the Independent JPEG Group. The CIA configuration was adapted from 3DSPokeTrader. The launcher icon uses T3 Code’s production artwork, copyright 2026 T3 Tools Inc., under the [MIT license](notices/t3-code.txt).
 
 The interface uses [Tabler Icons, Google Noto Emoji and emoji-data](notices/ui-assets.md). T3DS is an independent project unaffiliated with Nintendo, T3 Code or Tailscale.

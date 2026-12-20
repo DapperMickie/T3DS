@@ -125,6 +125,7 @@ int main(int argc,char **argv){
             else if(!strcmp(line,"rich"))demoRich();
             else if(!strcmp(line,"activity"))demoActivity();
             else if(!strcmp(line,"sidebar"))demoSidebar();
+            else if(!strcmp(line,"inbox"))demoInbox(false);
             else if(!strcmp(line,"chunk")){demoAdvance();demoSidebarStep();}
             else if(!strcmp(line,"wait")){now+=3500;tick();}
             else press(button(line));

@@ -7,6 +7,22 @@
     "Conversation",
     "down a"
   ],
+  "rich": [
+    "Markdown & inline images",
+    "down a rich"
+  ],
+  "reader": [
+    "Read a message",
+    "down a rich right down8 a down a"
+  ],
+  "app": [
+    "Embedded app",
+    "down a rich right down8 a a"
+  ],
+  "image": [
+    "Image viewer",
+    "down a rich right down8 a down a a"
+  ],
   "stream": [
     "Streaming reply",
     "down a stream"
@@ -27,9 +43,45 @@
     "Thread actions",
     "down a right"
   ],
+  "hub": [
+    "Thread activity",
+    "down a right down7 a"
+  ],
+  "goal": [
+    "Thread goal",
+    "down a right down7 a a"
+  ],
+  "handoff": [
+    "Hand off to a machine",
+    "down a right down7 a down a"
+  ],
+  "guest": [
+    "Guest sharing",
+    "down a right down7 a down3 a"
+  ],
+  "agent": [
+    "Subagent",
+    "down a right down7 a down4 a"
+  ],
+  "snooze": [
+    "Custom snooze",
+    "down a right down6 a down8 a"
+  ],
+  "arrange": [
+    "Arrange threads",
+    "down a inbox right down6 a down9 a"
+  ],
   "reply": [
     "Reply & dictation",
     "down a right down4 a"
+  ],
+  "insert": [
+    "Skills and references",
+    "down a right down4 a down3 a"
+  ],
+  "skills": [
+    "Choose a skill",
+    "down a right down4 a down3 a a"
   ],
   "queue": [
     "Message queue",
@@ -50,6 +102,14 @@
   "attachments": [
     "Attachments",
     "right a down a down a"
+  ],
+  "camera": [
+    "Photo viewfinder",
+    "right a down a down3 a"
+  ],
+  "photo": [
+    "Review a photo",
+    "right a down a down3 a a"
   ],
   "cost": [
     "Cost",
@@ -123,6 +183,14 @@
     "Live terminal",
     "down a right down3 a down3 a down a"
   ],
+  "keys": [
+    "Terminal keyboard",
+    "down a right down3 a down3 a down a a"
+  ],
+  "zoom": [
+    "Zoomed terminal",
+    "down a right down3 a down3 a down a a select"
+  ],
   "browser": [
     "Control a browser",
     "down a right down5 a down a down a"
@@ -131,13 +199,29 @@
     "Device preview",
     "down a right down3 a down5 a a a"
   ],
+  "touch": [
+    "Control a device",
+    "down a right down3 a down5 a a a b down a"
+  ],
   "workflows": [
     "Workflows",
     "right down12 a a"
   ],
+  "definitions": [
+    "Workflow editor",
+    "right down12 a x a a down2"
+  ],
   "schedule": [
     "Scheduled tasks",
     "right down13 a a"
+  ],
+  "newtask": [
+    "Create a task",
+    "right down13 a x down2"
+  ],
+  "webhook": [
+    "Webhook deliveries",
+    "right down13 a down2 a down2 a"
   ],
   "manage": [
     "Project settings",
@@ -147,6 +231,30 @@
     "Settings",
     "select"
   ],
+  "theme": [
+    "Theme and controls",
+    "select down6 a right"
+  ],
+  "alerts": [
+    "Notifications",
+    "select down5 a"
+  ],
+  "voices": [
+    "Read aloud",
+    "select down6 a down5 a down a"
+  ],
+  "account": [
+    "Host & accounts",
+    "select down7 a"
+  ],
+  "providers": [
+    "Provider accounts",
+    "select down7 a a"
+  ],
+  "access": [
+    "Connected devices",
+    "select down7 a down3 a"
+  ],
   "environments": [
     "Environments",
     "select a"
@@ -154,5 +262,9 @@
   "pairing": [
     "Pair by QR",
     "select a x a"
+  ],
+  "paired": [
+    "Review pairing",
+    "select a x a a"
   ]
 }
