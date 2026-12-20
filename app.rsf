@@ -105,15 +105,18 @@ AccessControlInfo:
     - soc:U
     - ssl:C
     - mic:u
+    - news:u
+    - dsp::DSP
 
 SystemControlInfo:
   SaveDataSize: 0KB
-  RemasterVersion: 3
+  RemasterVersion: 4
   StackSize: 0x40000
   Dependency:
     ac: 0x0004013000002402
     cfg: 0x0004013000001702
     gsp: 0x0004013000001c02
+    dsp: 0x0004013000001a02
     hid: 0x0004013000001d02
     socket: 0x0004013000002e02
 

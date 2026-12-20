@@ -9,6 +9,11 @@ typedef struct {
     bool write,done;
 } Remote;
 static Remote foreground;
+#ifndef T3DS_SIM
+static void accountHttpStep(void);
+static void accountHttpClear(void);
+#endif
+#include "terminal-engine.h"
 static char terminalSubscription[16];
 static bool terminalChanged;
 static void terminalEvent(json_t *v);
@@ -17,11 +22,14 @@ static void detachTerminal(void){
         char b[96];snprintf(b,sizeof b,"{\"_tag\":\"Interrupt\",\"requestId\":\"%s\"}",terminalSubscription);
         enqueue(b);
     }
-    terminalSubscription[0]=0;terminalChanged=false;
+    terminalSubscription[0]=0;terminalChanged=false;termRelease();
 }
 static bool waiting(void){return foreground.tag!=NULL;}
 static bool saving(void){return waiting()&&foreground.write;}
 static void stopRemote(void){
+#ifndef T3DS_SIM
+    if(waiting()&&foreground.tag[0]=='/')accountHttpClear();
+#endif
     if(ws&&waiting()&&!foreground.done&&!foreground.write&&foreground.id[0]){
         char msg[100];
         snprintf(msg,sizeof msg,"{\"_tag\":\"Interrupt\",\"requestId\":\"%s\"}",foreground.id);
@@ -50,7 +58,7 @@ static void sendRemote(void){
                           "tag",foreground.tag,"payload",foreground.args,"headers");
     char *s=json_dumps(req,JSON_COMPACT);json_decref(req);
     if(!s){remoteError("Request is too large");return;}
-    enqueue(s);free(s);
+    enqueue(s);memset(s,0,strlen(s));free(s);
     foreground.deadline=osGetTime()+45000;
 }
 static const char *reasonForFailure(json_t *exit){
@@ -78,7 +86,7 @@ static void receiveRemote(json_t *root){
             char msg[100];snprintf(msg,sizeof msg,"{\"_tag\":\"Ack\",\"requestId\":\"%s\"}",terminalSubscription);enqueue(msg);
             json_t *value;size_t i;json_array_foreach(GET(root,"values"),i,value)terminalEvent(value);
         }else if(!strcmp(str(root,"_tag"),"Exit")){
-            terminalSubscription[0]=0;terminalChanged=true;
+            terminalSubscription[0]=0;termEndInput();terminalChanged=true;
         }
         return;
     }
@@ -105,6 +113,13 @@ static void receiveRemote(json_t *root){
             json_t *value;size_t i;
             json_array_foreach(GET(root,"values"),i,value){
                 if(GET(value,"snapshot")){
+                    json_t *v=GET(value,"snapshot");
+                    if(strcmp(str(v,"threadId"),str(foreground.args,"threadId"))||
+                       strcmp(str(v,"terminalId"),str(foreground.args,"terminalId"))){
+                        snprintf(msg,sizeof msg,"{\"_tag\":\"Interrupt\",\"requestId\":\"%s\"}",foreground.id);enqueue(msg);
+                        remoteError("Unexpected shell. Refresh to reconnect");return;
+                    }
+                    termBegin(v);
                     json_decref(foreground.value);foreground.value=json_incref(value);
                     COPY(terminalSubscription,foreground.id);
                     foreground.done=true;
@@ -120,6 +135,7 @@ static void receiveRemote(json_t *root){
     }else if(!strcmp(str(root,"_tag"),"Exit")){
         json_t *exit=GET(root,"exit");
         if(strcmp(str(exit,"_tag"),"Success")){remoteError(reasonForFailure(exit));return;}
+        if(!strcmp(foreground.tag,"terminal.observe")){remoteError("Shell unavailable. Y to retry");return;}
         if(!strcmp(foreground.tag,"git.runStackedAction")){
             remoteError("Git result not confirmed. Refresh before retrying");return;
         }
@@ -132,6 +148,10 @@ static void remoteResult(const Remote *result);
 static bool serviceRemote(void){
     if(!waiting())return false;
     if(!foreground.done){
+#ifndef T3DS_SIM
+        if(foreground.tag[0]=='/')accountHttpStep();
+        else
+#endif
         if(!foreground.id[0])sendRemote();
         else if(osGetTime()>foreground.deadline){
             if(!saving()&&ws){

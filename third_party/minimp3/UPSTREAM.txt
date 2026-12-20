@@ -1,0 +1,3 @@
+minimp3 by lieff and contributors, CC0 (LICENSE).
+https://github.com/lieff/minimp3/tree/8e80fbdd10970cdb93afc9d0f7ce6631537ee787
+The portable MP3-only decoder uses minimp3.h without SIMD or stdio.

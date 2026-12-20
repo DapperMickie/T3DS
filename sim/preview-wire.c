@@ -107,6 +107,37 @@ static void pngFrame(void){
     assert(preview.fw==120&&preview.fh==240&&preview.pixels[200*240+120]==0xffff&&!preview.pixels[0]);
     previewStop();
 }
+static void checkDevice(bool ios){
+    memset(&fakeConnection,0,sizeof fakeConnection);
+    preview.active=preview.ready=preview.device=preview.interactive=true;
+    deviceStart("desk 1","one&two",ios?"ios":"android");
+    append(upgrade,strlen(upgrade));
+    for(int i=0;i<80;i++)assert(devicePump());
+    assert(deviceReady()==!ios);
+    assert(strstr(fakeConnection.request,ios?"serve-sim/helper/ws?device=one%26two&hostId=desk%201":
+        "serve-emu/ws?device=one%26two&video=0&hostId=desk%201"));
+    readPos=fakeConnection.sent;
+    if(ios){
+        const char config[]="\x82{\"orientation\":\"landscape_left\",\"height\":830,\"width\":380}";
+        frame(2,config,sizeof config-1);frame(2,"\x83",1);
+        for(int i=0;i<6;i++)assert(devicePump());
+        assert(deviceReady()&&deviceBus.orientation==1);
+    }
+    deviceTouch("begin",4500,3200);deviceTouch("move",5000,3500);deviceTouch("end",5000,3500);
+    for(int i=0;i<8;i++)assert(devicePump());
+    if(ios){
+        const unsigned char *p=(unsigned char*)fakeConnection.request+readPos;
+        assert(p[0]==0x82&&(p[6]^p[2])==3);
+        const char unavailable[]="\x82{\"inputUnavailable\":true}";
+        frame(2,unavailable,sizeof unavailable-1);
+        for(int i=0;i<5;i++)assert(devicePump());
+        assert(!deviceReady());
+        size_t n=fakeConnection.sent;deviceTouch("begin",0,0);assert(fakeConnection.sent==n);
+    }else{
+        expectMessage("touch","down");expectMessage("touch","move");expectMessage("touch","up");
+    }
+    previewStop();assert(!deviceBus.conn&&!deviceReady());
+}
 int main(void){
     append(upgrade,strlen(upgrade));packet("{\"_tag\":\"Pong\"}");
     assert(openSocket(false));enqueue("{\"_tag\":\"Ping\"}");
@@ -124,7 +155,7 @@ int main(void){
     packet("{\"type\":\"control\",\"generation\":2,\"controller\":\"you\",\"canOperate\":true}");
     pump();browserClick();pump();assert(!browserOwns()&&readPos==fakeConnection.sent);
     frame(2,"invalid",7);pump();assert(preview.error&&!preview.ready&&!preview.conn);
-    pngFrame();
+    pngFrame();checkDevice(false);checkDevice(true);
     puts("PASS native RPC, fragmented browser handshake, frame acknowledgements, JPEG and PNG, input and permission changes");
     return 0;
 }

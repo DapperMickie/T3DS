@@ -63,12 +63,29 @@ static json_t *sampleListing(json_t *args,bool issue){
     }
     return json_pack("{s:o,s:o,s:{},s:[]}","entries",rows,"scopes",scopes,"nextCursors","errors");
 }
+#include "account-fixtures.h"
 #include "machine-fixtures.h"
 #include "automation-fixtures.h"
 static json_t *simFiles;
 static int simFileWrites;
 static json_t *simResponse(const char *tag,json_t *args){
-    json_t *r=simMachineReply(tag,args);
+    json_t *accounts=simAccountReply(tag,args);if(accounts)return accounts;
+    if(!strcmp(tag,"server.getConfig")||!strcmp(tag,"server.refreshProviders")){
+        const char *inst=str(args,"instanceId");if(!*inst)inst="codex";
+        return simAccounts(json_pack("{s:[{s:s,s:s,s:s,s:b,s:[{s:s,s:s}],s:[{s:s,s:s}],s:[{s:s,s:s,s:s,s:b},{s:s,s:s,s:b},{s:s,s:b,s:b}]}]}",
+            "providers","instanceId",inst,"driver","codex","displayName","Codex","enabled",1,
+            "models","slug","gpt-5.5","name","GPT-5.5",
+            "slashCommands","name","compact","description","Summarize this conversation and free up context.",
+            "skills","name","code-review","displayName","Code review","description","Check a change for regressions and missing tests.", "enabled",1,
+            "name","design","description","Review the layout and interaction.","enabled",1,
+            "name","hidden","enabled",1,"userInvocable",0));
+    }
+    if(!strcmp(tag,"assets.createUrl"))return json_pack("{s:s}","relativeUrl","/api/assets/fixture-token/demo.png");
+    if(!strcmp(tag,"mcpApps.toolInfo"))return json_pack("{s:b,s:b,s:s,s:{s:s,s:{s:s}}}","callable",1,"readOnly",1,"title","Load project summary","tool","description","Shows the current state of this sample project.","inputSchema","type","object");
+    if(!strcmp(tag,"mcpApps.callTool"))return json_pack("{s:[{s:s,s:s}]}","content","type","text","text","All checks passed.");
+    if(!strcmp(tag,"mcpApps.readResource"))return json_pack("{s:[{s:s,s:s}]}","contents","mimeType","text/html","text","<p>Preview</p>");
+    json_t *r=simWorkReply(tag,args);
+    if(!r)r=simMachineReply(tag,args);
     if(!r)r=simAutomationReply(tag,args);
     if(!r)r=simThreadReply(tag,args);
     if(!r)r=simSourceReply(tag,args);

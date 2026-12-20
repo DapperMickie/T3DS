@@ -161,11 +161,11 @@ static void reactionSummary(json_t *item){
 }
 static void ticketProse(const char *s){
     /* Shortcodes are a presentation detail. Retain the source for edits. */
-    if(!strchr(s,':')){note(s,PLAIN);return;}
+    if(!strchr(s,':')){richText(&inspector,s,NULL);return;}
     size_t len=strlen(s);
     char *expanded=len<=512*1024?malloc(4*len+1):NULL;
     if(expanded)expandEmoji(expanded,4*len+1,s);
-    note(expanded?expanded:s,PLAIN);free(expanded);
+    richText(&inspector,expanded?expanded:s,NULL);free(expanded);
 }
 static void itemSummary(json_t *item,bool body){
     char label[260];itemLabel(label,sizeof label,item);

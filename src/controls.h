@@ -103,6 +103,12 @@ static void moveFocus(int delta){
     }
 }
 static bool input(u32 k){
+    if(cameraMode){touching=false;pressRow=-1;return viewfinderInput(k);}
+    if(termPage()){
+        if(term.keyboard){touching=false;pressRow=-1;return termInput(k);}
+        if(termMove(k))return true;
+    }
+    if(preview.active&&preview.device&&preview.interactive){touching=false;pressRow=-1;return deviceInput(k);}
     if(preview.active&&!preview.device){
         touching=false;pressRow=-1;
         return browserInput(k);
@@ -202,6 +208,13 @@ static bool update(void){
     bool redraw=pumpLive();
     if(usageOpen()||trackerOpen()||view==OVERLAY)redraw=false; /* live chat is off-screen */
     if(serviceRemote()||previewDirty)redraw=true;
+    if(termService())redraw=true;
+    if(activityTick())redraw=true;
+    if(tickAsset()||tickThumbnail())redraw=true;
+    if(speechTick()){
+        if(onPage()&&reading(currentPage()->kind))renderPage();
+        redraw=true;
+    }
     if(serviceSidebar(touching||(hidKeysHeld()&KEY_TOUCH)))redraw=true;
     static bool stale;
     if(stale!=sidebarStale()){

@@ -159,21 +159,37 @@ static void stress(void){
 #include "workspace-checks.h"
 #include "conversation-checks.h"
 #include "browser-checks.h"
+#include "device-checks.h"
+#include "terminal-checks.h"
+#include "preferences-checks.h"
+#include "account-checks.h"
+#include "automation-checks.h"
 #include "emoji-checks.h"
 #include "sidebar-checks.h"
+#include "reader-checks.h"
+#include "work-checks.h"
+#include "insert-checks.h"
 static void checks(void){
     testNavigation();puts("PASS navigation, touch, scroll, inspect, chat, search, tools, host switch");
     testRecovery();puts("PASS timeout, stale replies, offline recovery, missing prices and permissions");
     testConversation();puts("PASS live snapshots, mirrored and split deltas, Unicode offsets, follow, replay, repair and reconnect");
     testSidebar();puts("PASS shell stream, grouping, gestures, replay, project updates and collapsed tool status");
+    testAccount();puts("PASS account scopes, provider auth, QR decode on LCD, per-client access, MCP, settings and resources");
+    testClientSettings();puts("PASS notification privacy, live events, missed updates, deep links, preferences and themes");
     testFileEditing();puts("PASS file edit, conflict detection, CRLF, undo, new file and save without repeat");
     testComposer();puts("PASS attachments, drafts, model options and worktree launch");
     testThreadActions();puts("PASS configuration, message queue, approval and question");
+    testInserts();puts("PASS skill completion, commands, file and model mentions, prompt links and private camera drafts");
+    testWorkTools();puts("PASS goals, handoff, side chats, agents, guest messages, custom snooze and arrangement");
+    testReader();puts("PASS Markdown, app identity, inline images, attachments, chunked HTTP and MP3 playback");
     testTracker();puts("PASS PR creation, issue creation, review, checks, diff, comment and edit");
     testEmoji();puts("PASS mobile icon masks, joined emoji, safe wrapping, shortcodes and PR/issue reactions");
     testGit();puts("PASS commits, worktree confirmation, Git progress and premature exit");
+    testTerminal();puts("PASS VT grid, colors, alternate screen, scrollback, resizing, keys and write isolation");
     testMachine();puts("PASS shell stream isolation, terminal input review, device and browser previews");
+    testDevice();puts("PASS Android and iOS control, drag capture, rotation, keyboard and read-only Watch");
     testBrowser();puts("PASS server tab creation, watch, control handoff, tap mapping, scroll, keyboard, viewport and desktop copy");
+    testTaskEditor();testWorkflowEditor();puts("PASS task creation, workspace and model selection, webhook filters, workflow documents and conflicts");
     testAutomation();puts("PASS scheduled task edit, pause and workflow question");
     testProjects();puts("PASS rename, fork, project settings, clone and separate registration review");
     testLiveQuestions();puts("PASS incoming requests, badge and direct access");

@@ -67,5 +67,5 @@ static void previewFixture(void){
         }
         preview.pixels[(x+(400-w)/2)*240+239-y-(240-h)/2]=color;
     }
-    preview.ready=true;
+    preview.fw=w;preview.fh=h;preview.ready=true;
 }

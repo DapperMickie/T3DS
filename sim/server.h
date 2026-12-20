@@ -44,6 +44,7 @@ static void simAppend(const char *id,const char *body){
     json_array_append_new(GET(it,"replies"),json_string(body));
     simReplyEvent(id,body,(int)json_array_size(GET(it,"replies"))-1);
 }
+#include "work-fixtures.h"
 #include "project-fixtures.h"
 #include "thread-fixtures.h"
 #include "source-fixtures.h"
@@ -60,7 +61,7 @@ static json_t *rpc(const char *tool,json_t *args){
                 "description",i?"Work with the selected environment.":"Read recent messages in a thread.",
                 "inputSchema","type","object","properties","threadId","type","string"));
         r=json_pack("{s:o}","tools",tools);
-    }else if((r=simProjectReply(tool,args))||(r=simThreadReply(tool,args))||(r=simSourceReply(tool,args))){
+    }else if((r=simWorkReply(tool,args))||(r=simProjectReply(tool,args))||(r=simThreadReply(tool,args))||(r=simSourceReply(tool,args))){
         /* Routed to the same simulated services as the WebSocket. */
     }else if(!strcmp(tool,"t3_project_list")){
         r=json_pack("{s:O}","projects",sampleProjects);
@@ -209,6 +210,7 @@ static json_t *simConfig(void){
     return json_pack("{s:s,s:{s:o}}","type","compactSnapshot","config","providers",ps);
 }
 #include "fixtures.h"
+static char simTermSub[16];
 static bool serviceSocket(void){
     if(simOffline||broken)return false;
     if(simSlow||!json_array_size(pending))return true;
@@ -218,7 +220,8 @@ static bool serviceSocket(void){
     else if(!strcmp(tag,"orchestration.subscribeShell"))
         r=json_pack("{s:s,s:s,s:[{s:s,s:O}]}","_tag","Chunk","requestId",id,"values",
                     "kind","synchronized","throughSequence",GET(GET(req,"payload"),"afterSequence"));
-    else if(!strcmp(tag,"terminal.observe")||!strcmp(tag,"subscribeTerminalMetadata")||
+    else if(!strcmp(tag,"provider.auth.subscribe")||!strcmp(tag,"subscribeAuthAccess")||
+            !strcmp(tag,"terminal.observe")||!strcmp(tag,"subscribeTerminalMetadata")||
             !strcmp(tag,"workflows.subscribe")||!strcmp(tag,"scheduledTasks.subscribe"))
         r=json_pack("{s:s,s:s,s:[o]}","_tag","Chunk","requestId",id,"values",simResponse(tag,GET(req,"payload")));
     else if(!strcmp(tag,"git.runStackedAction"))
@@ -228,6 +231,17 @@ static bool serviceSocket(void){
                     !strcmp(tag,"subscribeServerConfig")?simConfig():simProjection());
     else r=json_pack("{s:s,s:s,s:{s:s,s:o}}","_tag","Exit","requestId",id,"exit","_tag","Success","value",
                      !strcmp(tag,"server.getUsageSummary")?simUsage(GET(req,"payload")):simResponse(tag,GET(req,"payload")));
+    if(!simBad&&!strcmp(tag,"terminal.observe"))COPY(simTermSub,id);
+    if(!simBad&&!strcmp(tag,"terminal.write")&&*simTermSub&&!json_is_true(GET(GET(req,"payload"),"reply"))){
+        json_t *a=GET(req,"payload");
+        const char *s=str(a,"data");
+        if(*s==127)s="\b \b";
+        else if(*s==3)s="^C\r\n$ ";
+        else if(strchr(s,'\r'))s="\r\n\033[90mOffline demo. No command executed.\033[0m\r\n$ ";
+        json_t *echo=json_pack("{s:s,s:s,s:[{s:s,s:s,s:s,s:s}]}","_tag","Chunk","requestId",simTermSub,"values",
+                        "threadId",str(a,"threadId"),"terminalId",str(a,"terminalId"),"type","output","data",s);
+        receiveMessage(echo);json_decref(echo);
+    }
     assert(r);receiveMessage(r);
     json_decref(r);json_decref(req);return true;
 }

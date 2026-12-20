@@ -2,7 +2,7 @@
    with server references. Never pass a draft directly to rpc(). */
 #define ATT_DIR DIR3 "attachments/"
 #define ATT_MAX 8
-enum { ATT_DONE=1,ATT_REMOVE,ATT_SD,ATT_HOST,ATT_ADD,ATT_REFRESH };
+enum { ATT_DONE=1,ATT_REMOVE,ATT_SD,ATT_HOST,ATT_ADD,ATT_REFRESH,ATT_CAMERA };
 
 static bool attachmentName(const char *s){
     return *s&&*s!='.'&&*s!=' '&&strlen(s)<=255&&s[strlen(s)-1]!=' '&&
@@ -30,7 +30,8 @@ static json_t *attachmentItem(const char *name,size_t n){
 }
 #ifdef T3DS_SIM
 #include "sim/attachment-fixtures.h"
-#else
+#endif
+#ifndef T3DS_SIM
 #include <dirent.h>
 #include <sys/stat.h>
 static json_t *attachmentScan(void){
@@ -59,7 +60,9 @@ static bool attachmentUpload(json_t *it,const char *url){
     size_t left=NUM(it,"sizeBytes");
     json_t *text=GET(it,"contents");
     FILE *f=NULL;
-    if(text){
+    if(GET(it,"photo")){
+        if(!json_is_string(GET(it,"photo"))||!left||left>1024*1024)return false;
+    }else if(text){
         if(!json_is_string(text)||json_string_length(text)!=left)return false;
     }else{
         char path[sizeof ATT_DIR+256];struct stat st;
@@ -74,7 +77,13 @@ static bool attachmentUpload(json_t *it,const char *url){
     pendingLabel="Uploading attachment";pendingSince=osGetTime();pendingVisible=cancellable=cancelled=false;
     ts3ds_conn *conn=NULL;
     bool ok=n>0&&n<(int)sizeof wire&&ts3ds_dial_tcp(node,h->ip,h->port,&conn)==TS3DS_OK&&transfer(conn,wire,n,true);
-    if(ok&&text)ok=transfer(conn,(void *)json_string_value(text),left,true);
+    if(ok&&GET(it,"photo")){
+        const char *photo=str(it,"photo");size_t decoded=0;
+        unsigned char *data=malloc(left);
+        ok=data&&!mbedtls_base64_decode(data,left,&decoded,(const unsigned char*)photo,strlen(photo))
+           &&decoded==left&&transfer(conn,data,left,true);
+        free(data);
+    }else if(ok&&text)ok=transfer(conn,(void *)json_string_value(text),left,true);
     while(ok&&f&&left){
         size_t chunk=left>16384?16384:left;
         ok=fread(wire,1,chunk,f)==chunk&&transfer(conn,wire,chunk,true);
@@ -130,6 +139,7 @@ static void attachmentRows(Page *p){
         action(ATT_DONE,"Done");
         action(ATT_SD,"Choose from SD card");
         if(*str(p->args,"cwd"))action(ATT_HOST,"Workspace text file");
+        action(ATT_CAMERA,"Take a photo");
         size_t i;json_t *it;
         EACH(GET(p->args,"attachments"),i,it)option(ATT_REMOVE,i,str(it,"name"),NULL,"Remove from draft");
     }else if(p->command){
@@ -152,6 +162,9 @@ static void attachmentText(Page *p){
     if(p->kind==ATTACHMENTS){
         note("Attachments",EMPHASIS);countPair("Selected out of 8",json_array_size(GET(p->args,"attachments")));
         note("Files upload only when you confirm sending.",PLAIN);
+        if(sel>=0&&sel<optionCount&&options[sel].code==ATT_CAMERA){
+            gap();note("Open the camera, frame your shot, then press A or R. Review it before attaching. B cancels.",FADED);
+        }
         if(sel>=0&&sel<optionCount&&options[sel].code==ATT_REMOVE){
             json_t *it=json_array_get(GET(p->args,"attachments"),options[sel].arg);
             note(str(it,"name"),EMPHASIS);note(str(it,"relativePath"),PLAIN);
@@ -173,6 +186,16 @@ static void attachmentText(Page *p){
         note("Images up to 10 MiB. Other files up to 50 MiB.",FADED);
         if(json_array_size(p->data)==MAX_OPTIONS-2)note("Showing the first 248 files.",FADED);
     }
+}
+static void addDraftFile(json_t *draft,json_t *it,bool photo){
+    if(!it)return;
+    size_t i;json_t *old,*list=GET(draft,"attachments");
+    EACH(list,i,old)if(!strcmp(str(old,"name"),str(it,"name"))){
+        json_decref(it);strcpy(status,"Already attached a file with this name");return;
+    }
+    if(!list){json_object_set_new(draft,"attachments",json_array());list=GET(draft,"attachments");}
+    if(json_array_append_new(list,it)){strcpy(status,"Could not add attachment");return;}
+    if(photo){sel=0;strcpy(status,"Photo added");}else previousPage();
 }
 static void attachmentPick(Page *p,int code,int arg,int delta){
     if(delta)return;
@@ -198,7 +221,8 @@ static void attachmentPick(Page *p,int code,int arg,int delta){
             p=currentPage();
         }
         json_decref(p->data);p->data=attachmentScan();sel=0;renderPage();
-    }else if(code==ATT_ADD){
+    }else if(code==ATT_CAMERA)openViewfinder(CAM_PHOTO);
+    else if(code==ATT_ADD){
         json_t *it;
         if(p->command){
             const char *path=str(p->args,"relativePath"),*base=strrchr(path,'/');
@@ -208,13 +232,6 @@ static void attachmentPick(Page *p,int code,int arg,int delta){
             if(!it||json_object_set(it,"contents",text)){json_decref(it);strcpy(status,"Cannot attach text");return;}
             putString(it,"relativePath",path);putString(it,"type","file");putString(it,"mimeType","text/plain");
         }else it=json_incref(json_array_get(p->data,arg));
-        if(!it)return;
-        size_t i;json_t *old;
-        EACH(list,i,old)if(!strcmp(str(old,"name"),str(it,"name"))){
-            json_decref(it);strcpy(status,"Already attached a file with this name");return;
-        }
-        if(!list){json_object_set_new(draft,"attachments",json_array());list=GET(draft,"attachments");}
-        if(json_array_append_new(list,it)){strcpy(status,"Could not add attachment");return;}
-        previousPage();
+        addDraftFile(draft,it,false);
     }
 }

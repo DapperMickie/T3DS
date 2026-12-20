@@ -37,12 +37,15 @@ static void updateRequirement(json_t *v){
     if(!strcmp(str(v,"status"),"pending"))json_array_append(requirements,v);
     changed=true;
 }
+static json_t *messageApps;
 static void clearConversationInfo(void){
+    json_decref(messageApps);messageApps=NULL;
     json_decref(conversationInfo);conversationInfo=NULL;
     json_decref(requirements);requirements=NULL;
     json_decref(runPlan);runPlan=NULL;
     json_decref(historyCursor);historyCursor=NULL;
 }
+#include "message-media.h"
 #include "activity.h"
 #include "conversation.h"
 static void detachConversation(void){
@@ -81,10 +84,13 @@ static void formatMessage(json_t *m){
     if(!*body&&!files&&!stream)return;
     if(chat.length)addText(&chat,"\n",PLAIN);
     addText(&chat,user?"You":progress?"Progress":"T3 Code",user?USER_NAME:AGENT_NAME);
-    if(*body&&!user&&!files&&m==feed.tail)wrapFrom(&chat,body,PLAIN,CHAT_W,0,feed.wrap);
+    if(*body&&!user&&!stream&&richSource(body))richText(&chat,body,NULL);
+    else if(*body&&!user&&!files&&m==feed.tail)wrapFrom(&chat,body,PLAIN,CHAT_W,0,feed.wrap);
     else if(*body)addText(&chat,body,user?USER_LINE:PLAIN);
     else if(stream)addText(&chat,"...",FADED);
-    if(files){
+    if(files&&json_array_size(GET(m,"attachments"))){
+        size_t k;json_t *it;json_array_foreach(GET(m,"attachments"),k,it)attachLabel(&chat,it,user);
+    }else if(files){
         char b[40];snprintf(b,sizeof b,"%d attachment%s",files,files==1?"":"s");addText(&chat,b,FADED);
     }
 }
@@ -95,6 +101,7 @@ static void layoutMessages(void){
     json_object_foreach(messages,id,m){(void)id;last=m;}
     logDropped=0;
     feed.writing=feed.haveSnapshot&&last&&visibleMessage(last,last)&&json_is_true(GET(last,"streaming"));
+    if(last&&!json_is_true(GET(last,"streaming"))&&richSource(str(last,"text")))memset(feed.wrap,0,sizeof feed.wrap);
     if(last&&feed.tail==last&&feed.wrap[0].line>0&&feed.wrap[1].line<chat.length&&visibleMessage(last,last)){
         /* Reflow the last two lines. A new character can extend the final
            word, complete an emoji sequence or move a break back a line. */

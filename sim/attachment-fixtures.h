@@ -12,6 +12,7 @@ static json_t *attachmentScan(void){
 }
 static bool attachmentFixtureValid(json_t *it){
     size_t n=NUM(it,"sizeBytes");
+    if(GET(it,"photo"))return n==3&&!strcmp(str(it,"photo"),"/9j/");
     if(GET(it,"contents"))return json_string_length(GET(it,"contents"))==n;
     return (!strcmp(str(it,"name"),"notes.txt")&&n==sizeof attachmentSample-1)||
            (!strcmp(str(it,"name"),"pixel.gif")&&n==sizeof attachmentPixel);

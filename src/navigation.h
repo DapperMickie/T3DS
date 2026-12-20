@@ -9,7 +9,17 @@ enum {
     HELP_PAGE, QUEUE_PAGE,THREAD_QUESTIONS,THREAD_OPTIONS,THREAD_PICKER,
     LOCAL_DIFF,LOCAL_COMMIT,LOCAL_REFS,LOCAL_TREE, REMOTE_TERM,REMOTE_DEVICE,REMOTE_BROWSER,
     WORK_AREA,PROJECT_OPTIONS,PROJECT_ADD,NEW_DRAFT,SEND_DRAFT,NEW_MODELS,NEW_PROVIDER,TASK_INFO,WORKFLOW_INFO,FILE_EDITOR,
-    FLOW_QUESTION,SCHEDULE_EDIT,ATTACHMENTS,ATTACH_FILE,NEW_OPTION,NEW_CHOICE,CONNECTION_INFO,NEW_PROJECT_PATH,REMOTE_VIEW,FILE_LINE,PR_CREATE,PR_PROJECT,PR_BASE,PR_ACTIONS,PAIR_ADD,PAIR_CHECK,PAIR_DROP
+    FLOW_QUESTION,SCHEDULE_EDIT,ATTACHMENTS,ATTACH_FILE,NEW_OPTION,NEW_CHOICE,CONNECTION_INFO,NEW_PROJECT_PATH,REMOTE_VIEW,FILE_LINE,PR_CREATE,PR_PROJECT,PR_BASE,PR_ACTIONS,PAIR_ADD,PAIR_CHECK,PAIR_DROP,
+    WORK_HUB,WORK_GOAL,WORK_HANDOFF,WORK_DESTINATION,WORK_AGENT,WORK_CHILD,WORK_GUEST,
+    WORK_GUEST_MESSAGE,WORK_ARRANGE,WORK_SNOOZE,WORK_SEND,WORK_GROUP,WORK_SHARE_LINK,
+    INSERT_MENU,INSERT_LIST,INSERT_IMPORT,
+    READER,READ_ARTICLE,READ_ASSET,READ_APP,READ_ACTION,READ_SOURCE,READ_OPTIONS,READ_APP_INFO,READ_APP_RESULT,
+    READ_CATALOG,READ_VOICES,READ_SEND,READ_PROVIDER,
+    PREF_DEVICE,PREF_NOTICES,PREF_FEED,PREF_STORAGE,PREF_ACCOUNT,HOST_PROVIDERS,HOST_INSTANCE,HOST_AUTH,HOST_ACCESS,HOST_CLIENT,
+    HOST_GENERAL,HOST_CATEGORY,HOST_SETTING,HOST_GATEWAY,HOST_SERVICE,HOST_RESOURCES,HOST_PERMISSIONS,
+    HOST_PROVIDER_ADD,HOST_PROVIDER_EDIT,HOST_PROVIDER_REMOVE,HOST_MCP_LOGIN,DISPLAY_QR,
+    TASK_TRIGGER,TASK_TARGET,TASK_PROJECT,TASK_THREADS,TASK_HOOK,TASK_FILTERS,TASK_FILTER,
+    TASK_DELIVERIES,TASK_DELIVERY,FLOW_FILES,FLOW_DOCUMENT
 };
 typedef struct {
     int code,arg;
@@ -19,12 +29,12 @@ static Option options[MAX_OPTIONS];
 static int optionCount;
 typedef struct {
     int kind,index,selection,y,scroll,mode;
-    json_t *args,*data;
+    json_t *args,*data,*local; /* local stays on this page, separate from the wire request */
     const char *command;
     bool viaMcp;
     char error[96],name[80],shortcut[40];
 } Page;
-static Page stack[12];
+static Page stack[18];
 static int depth;
 static Page *currentPage(void){return depth?&stack[depth-1]:NULL;}
 static bool onPage(void){return view==OVERLAY&&panel==SHEET&&depth>0;}
@@ -39,11 +49,17 @@ static void action(int code,const char *label){option(code,0,label,NULL,NULL);}
 static void rowName(Page *p,const char *name,const char *shortcut){
     COPY(p->name,name);COPY(p->shortcut,shortcut?shortcut:"");
 }
+#include "third_party/qrcodegen/qrcodegen.h"
+static uint8_t qrPixels[qrcodegen_BUFFER_LEN_MAX];
+static void releaseAsset(void);
 static void clearPages(void){
+    if(cameraMode)closeViewfinder();
+    wipeBytes(qrPixels,sizeof qrPixels);
+    releaseAsset();
     discardPairing();
     if(preview.active)previewStop();
     while(depth){
-        Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);
+        Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);json_decref(p->local);
         memset(p,0,sizeof *p);
     }
 }
@@ -77,6 +93,7 @@ static void releaseTickets(void);
 static void showPage(int kind,json_t *args);
 static void loadPage(const char *command,json_t *args);
 static void clearWorkspace(void);
+#include "preferences.h"
 static void readPreferences(void){
 #ifndef T3DS_SIM
     FILE *f=fopen(DIR3 "preferences.cfg","r");
@@ -88,6 +105,10 @@ static void readPreferences(void){
         char ip[16];unsigned port;int paired;
         if(fscanf(f,"%15s %u %d",ip,&port,&paired)==3)
             for(int i=0;i<count;i++)if(hosts[i].port==port&&!strcmp(hosts[i].ip,ip)&&hosts[i].paired==paired)current=i;
+        char line[3072];
+        if(fgets(line,sizeof line,f)&&fgets(line,sizeof line,f)){
+            json_t *v=json_loads(line,0,NULL);applyPreferences(v);json_decref(v);
+        }
     }
     fclose(f);
 #endif
@@ -97,7 +118,9 @@ static void savePreferences(void){
     FILE *f=fopen(DIR3 "preferences.cfg","w");
     const Host *h=&hosts[current];
     bool ok=f&&fprintf(f,"T3DS1 %d %d %d %d %s %u %d\n",firstTab,period,usedMode,showProgress,h->ip,h->port,h->paired)>0;
-    if(f&&fclose(f))ok=false;
+    json_t *v=preferenceData();
+    if(ok&&(!v||json_dumpf(v,f,JSON_COMPACT)||fputc('\n',f)==EOF))ok=false;
+    json_decref(v);if(f&&fclose(f))ok=false;
     if(!ok)strcpy(status,"SD write failed. Changed for this session");
 #endif
 }
@@ -111,6 +134,13 @@ static void adjustPreference(int id,int delta){
 }
 static const char *prefValue(int id){
     if(id==MACHINES)return hosts[current].name;
+    if(id==UI_MENU)return skins[prefs.theme];
+    if(id==ALERT_MENU){
+        static char countText[24];int n=activityUnread();
+        if(n){snprintf(countText,sizeof countText,"%d unread",n);return countText;}
+        return !(prefs.alerts&SETTING_ALERTS)?"Off":prefs.alerts&SETTING_HOME?"HOME + app":"In app";
+    }
+    if(id==HOST_MENU)return hosts[current].name;
     if(id==START_TAB)return tabName[firstTab];
     if(id==RANGE)return rangeName[period];
     if(id==SHOW_LIMITS)return usedMode?"Used":"Remaining";

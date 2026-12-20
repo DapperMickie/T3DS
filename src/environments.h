@@ -70,6 +70,7 @@ typedef struct {
     Host host;
     char code[2049],bearer[1025],origin[144];
     bool pending;
+    int rights;
 } Pairing;
 static Pairing pairing;
 static void discardPairing(void){wipeBytes(&pairing,sizeof pairing);}
@@ -164,7 +165,11 @@ static bool savePaired(int replace,const Host *added,const char *token){
     return true;
 #endif
 }
-static bool scanPairingQr(char *out,size_t cap);
+enum { CAM_IDLE,CAM_PAIR,CAM_PROMPT,CAM_PHOTO };
+static int cameraMode;
+static void openViewfinder(int mode);
+static void closeViewfinder(void);
+static void drawViewfinder(void);
 static void addEnvironment(void);
 static void manageEnvironment(int host);
 static void showEnvironments(void);

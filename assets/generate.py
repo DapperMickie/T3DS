@@ -28,7 +28,11 @@ Search Filter MoodPlus ChartBar Server DeviceDesktop DeviceMobile World Qrcode
 FileText FileDiff Folder FolderPlus FolderOpen Code Edit Pin Archive CalendarClock
 Sitemap ListNumbers AdjustmentsHorizontal Robot Plug Link Photo Terminal2 ArrowUp
 Keyboard Backspace CornerDownLeft ArrowLeft ArrowRight ArrowDown Check X Trash ArrowsLeftRight
-Camera Tag Users Lock Copy Pencil Send Paperclip""".split()
+Camera Tag Users Lock Copy Pencil Send Paperclip
+Target Volume PlayerPlay PlayerPause BellRinging Palette Brain Bolt Tool Mail Share
+Network UserCircle UserCheck UserPlus UserX ExternalLink ArrowBackUp ArrowForwardUp
+Apps Database InfoCircle LayoutSidebar Alarm Headphones ArrowsDiagonal2 LetterSpacing
+TextIncrease TextDecrease Clipboard PlusMinus""".split()
 
 
 def read_verified(path, digest):

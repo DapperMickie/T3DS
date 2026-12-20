@@ -23,7 +23,7 @@ static void countPair(const char *name,int v){
 static void namesLine(const char *key,json_t *list,const char *field){
     char names[400]={0};size_t i;json_t *v;
     EACH(list,i,v){
-        const char *s=str(v,field);
+        const char *s=field?str(v,field):(json_is_string(v)?json_string_value(v):"");
         if(!*s)continue;
         size_t used=strlen(names);
         snprintf(names+used,sizeof names-used,"%s%s",used?", ":"",s);
@@ -52,6 +52,13 @@ static void renderPage(void){
     if(!onPage())return;
     build();ensureVisible();pageText();
 }
+static json_t *pageState(Page *p){
+    if(!p->local)p->local=json_object();
+    return p->local;
+}
+static Option *selectedOption(void){return sel>=0&&sel<optionCount?&options[sel]:NULL;}
+static const char *orText(const char *s,const char *fallback){return s&&*s?s:fallback;}
+static void putFlag(json_t *v,const char *k,bool value){json_object_set_new(v,k,json_boolean(value));}
 static Page *parentKind(int kind){
     for(int i=depth-1;i>=0;i--)if(stack[i].kind==kind)return &stack[i];
     return NULL;
@@ -59,17 +66,26 @@ static Page *parentKind(int kind){
 static void popPage(void){
     if(!depth)return;
     if(currentPage()->kind==PAIR_CHECK)discardPairing();
+    if(currentPage()->kind==DISPLAY_QR)wipeBytes(qrPixels,sizeof qrPixels);
     if(currentPage()->kind==REMOTE_TERM)detachTerminal();
     if(currentPage()->kind==REMOTE_VIEW)previewStop();
-    Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);memset(p,0,sizeof *p);
+    if(currentPage()->kind==READ_ASSET)releaseAsset();
+    Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);json_decref(p->local);memset(p,0,sizeof *p);
 }
 static void previousPage(void){
     if(saving())return;
+    bool refreshFiles=currentPage()&&IS(currentPage()->local,"refreshFiles");
+    int client=depth==1?currentPage()->kind:-1;
     bool environment=currentPage()&&(currentPage()->kind==PAIR_ADD||currentPage()->kind==CONNECTION_INFO);
     stopRemote();popPage();
+    if(!depth&&(client==PREF_DEVICE||client==PREF_ACCOUNT||client==PREF_NOTICES)){
+        panel=HOME;sel=(client==PREF_DEVICE?UI_MENU:client==PREF_ACCOUNT?HOST_MENU:ALERT_MENU)-MACHINES;
+        listY=0;build();ensureVisible();return;
+    }
     if(!depth&&environment){showEnvironments();return;}
     if(!depth){leaveOverlay();return;}
     Page *p=currentPage();sel=p->selection;listY=p->y;
+    if(refreshFiles&&p->kind==FLOW_FILES)request("workflows.getDefinition",json_object(),false);
     renderPage();
 }
 static void showPage(int kind,json_t *args){
@@ -123,10 +139,20 @@ static void confirmWrite(const char *tag,json_t *args,const char *name,const cha
 }
 static void confirmFile(Page *p);
 static void checkFile(Page *p,const Remote *r);
+static void checkHostSettings(Page *p,const Remote *r);
+static void checkAutomation(Page *p,const Remote *r);
+static const char *auPreflight(Page *p);
+static void startAsset(Page *p,const Remote *r);
 static void remoteResult(const Remote *r){
     if(!strcmp(r->tag,"pullRequests.list")||!strcmp(r->tag,"issues.list")){receiveTickets(r);return;}
     Page *p=currentPage();if(!p)return;
+    if(p->kind==REMOTE_TERM&&r->write&&!strcmp(r->tag,"terminal.write")){
+        if(r->error[0]){termEndInput();COPY(p->error,r->error);COPY(status,r->error);renderPage();}
+        return;
+    }
     if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"projects.readFile")){checkFile(p,r);return;}
+    if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"server.getSettings")){checkHostSettings(p,r);return;}
+    if(p->kind==CONFIRM&&p->mode==2&&auPreflight(p)&&!strcmp(r->tag,auPreflight(p))){checkAutomation(p,r);return;}
     if(r->error[0]){
         COPY(p->error,r->error);
         if(r->write){sel=0;p->mode=1;}
@@ -142,12 +168,18 @@ static void remoteResult(const Remote *r){
     }
     json_decref(p->data);p->data=json_incref(r->value);
     p->error[0]=0;p->scroll=p->kind==REMOTE_TERM?4096:0;
+    if(p->kind==READ_ASSET)startAsset(p,r);
     renderPage();
 }
 #include "attachments.h"
 static void submitWrite(Page *p){
     if(p->mode||waiting()||!p->command)return;
     if(!strcmp(p->command,"projects.writeFile")){confirmFile(p);return;}
+    if(!strcmp(p->command,"server.updateSettings")){
+        p->mode=2;request("server.getSettings",json_object(),false);renderPage();return;
+    }
+    const char *check=auPreflight(p);
+    if(check){p->mode=2;request(check,json_object(),false);renderPage();return;}
     if(!p->viaMcp){request(p->command,json_incref(p->args),true);renderPage();return;}
     json_t *payload=json_copy(p->args);
     if(!payload){strcpy(status,"Out of memory");return;}
@@ -187,7 +219,7 @@ static void pageText(void){
     if(p->kind==CONFIRM){
         note(str(p->data,"name"),EMPHASIS);note(str(p->data,"target"),FADED);
         gap();
-        if(p->command&&!strcmp(p->command,"projects.writeFile"))codeLines(str(p->data,"preview"),true);
+        if(p->command&&(!strcmp(p->command,"projects.writeFile")||!strcmp(p->command,"workflows.saveDefinition")))codeLines(str(p->data,"preview"),true);
         else note(str(p->data,"preview"),PLAIN);
         if(p->mode==2)note("Checking for newer edits...",FADED);
         if(saving()){gap();note("Waiting for confirmation...",EMPHASIS);}
@@ -230,10 +262,10 @@ static void changeChoice(int delta){
     if(waiting()||!optionCount){if(delta<0)previousPage();return;}
     Page *p=currentPage();Option *o=&options[sel];
     int c=o->code;
-    bool cycle=(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
+    bool cycle=(p->kind==PREF_DEVICE&&(c==CS_THEME||c==CS_DELIVERY))||(p->kind==READ_OPTIONS&&c==RD_RATE)||(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
                ((p->kind==SEND_DRAFT||p->kind==NEW_DRAFT)&&
                 (c==D_MODE||c==D_FRESH||c==D_RUNTIME||c==D_INTERACTION||c==D_WORKSPACE||c==D_ORIGIN))||
-               (p->kind==SCHEDULE_EDIT&&c==AU_DAY);
+               taskCanCycle(p->kind,c);
     if(cycle)useChoice(c,o->arg,delta);
     else if(delta<0)previousPage();
     else if(!environmentPage(p)&&p->kind!=CONFIRM&&p->kind!=RESULT&&p->kind!=NEW_CHOICE)

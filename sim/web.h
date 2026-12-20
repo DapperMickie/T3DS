@@ -4,7 +4,9 @@
 static int lastX,lastY;
 static char key[64],lastKey[64];
 EXPORT(pageName) const char *pageName(void){
-    if(preview.active)return preview.device?"Device screen":"Browser preview";
+    if(cameraMode)return cameraMode!=CAM_PHOTO?"QR viewfinder":lens.frozen?"Review photo":"Camera";
+    if(preview.active)return !preview.device?"Browser preview":preview.interactive?"Control device":"Device screen";
+    if(termPage()&&term.keyboard)return "Terminal keys";
     if(onPage())return currentPage()->name;
     if(view==OVERLAY)return panel==MACHINES?"Environments":panel==HOME?"Settings":"Overlay";
     if(usageOpen())return metricName[metric];
@@ -25,6 +27,8 @@ EXPORT(dispatch) void dispatch(int x,int y,int elapsed){
     asking=false;
     if(!strcmp(key,"stream"))demoStart();
     else if(!strcmp(key,"sidebar"))demoSidebar();
+    else if(!strcmp(key,"inbox"))demoInbox(false);
+    else if(!strcmp(key,"rich"))demoRich();
     else if(!strcmp(key,"activity"))demoActivity();
     else if(!strcmp(key,"hold")){
         lastX=x;lastY=y;

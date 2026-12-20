@@ -12,6 +12,10 @@ Try [PC starts a run](https://dappermickie.github.io/T3DS/#live). Watch the sele
 
 Try [Streaming reply](https://dappermickie.github.io/T3DS/#stream). Press W while the answer arrives and tap the down arrow beside Reply to catch up.
 
+Try [Pair by QR](https://dappermickie.github.io/T3DS/#pairing). This opens a simulated viewfinder. Press **A** or click **Scan QR** to review a sample pairing, or press **B** to cancel. In [Take a photo](https://dappermickie.github.io/T3DS/#camera), press **A**, **B**, **A**, **A** to capture, retake and attach the sample. The demo never requests webcam access.
+
+In [Terminal keyboard](https://dappermickie.github.io/T3DS/#keys), use **T** to zoom, **Y** to show function keys, **X** to paste and **B** to put the keyboard away. The demo has no shell process. [Control a device](https://dappermickie.github.io/T3DS/#touch) uses a sample Android display. Pointer events stay in the local simulator.
+
 In [Control a browser](https://dappermickie.github.io/T3DS/#browser), tap the second checklist row on the lower screen. The upper screen updates as you check off items. Drag upward to the notes field and press X to type. The sample page is part of the simulator. Entering a URL never contacts a website.
 
 | Keyboard | Action |
@@ -41,15 +45,19 @@ For a reproducible walkthrough, pass one argument per button press or touch. An 
 ```sh
 python3 sim/shell.py @sidebar down a @thread r r @cost right @tokens right @limits
 python3 sim/shell.py 'tap 190 18' a down down a a @diff
-python3 sim/shell.py select a x a @pairing
+python3 sim/shell.py select a x a @viewfinder a @pairing
+python3 sim/shell.py right a down a down down down a @preview a @retake
+python3 sim/shell.py down a inbox right down down down down down down a @organize
 python3 sim/shell.py down a stream chunk chunk chunk @stream
 python3 sim/shell.py r down down a sidebar chunk chunk chunk chunk chunk chunk chunk chunk @live
 python3 sim/shell.py l a down down down down a @reactions
 ```
 
-The test suite includes large and malformed responses, synthetic pair links, a fragmented OAuth exchange, gzip handling, queued messages, runtime requests, action streams, workspace changes, device previews and 2,000 mixed button and stylus inputs.
+The test suite includes large and malformed responses, synthetic pair links, a fragmented OAuth exchange, gzip handling, queued messages, runtime requests, action streams, workspace changes, device controls and 2,000 mixed button and stylus inputs. It also checks the shutter release gate, QR rendering and decoding, Markdown, MP3 decoding, terminal emulation, handoffs, notification privacy, account permissions and edits to tasks and workflow files. The `inbox` command loads a static shell snapshot for organization controls. The `sidebar` command starts the live update example.
 
-Run `make -C sim test-wire` from the root to exercise the native WebSocket and image decoders with a local in-memory transport. Install development headers and libraries for wslay, mbedTLS 2.x, libjpeg and libpng in addition to the desktop dependencies. The checks cover fragmented handshakes, frame acknowledgements, JPEG and PNG decoding, browser input and a change of controller.
+Run `make -C sim test-wire` from the root to exercise the native WebSocket and image decoders with a local in-memory transport. Install development headers and libraries for wslay, mbedTLS 2.x, libjpeg and libpng in addition to the desktop dependencies. The checks cover fragmented handshakes, frame acknowledgements, JPEG and PNG decoding, remote input and permission changes.
+
+[The camera test](camera-wire.c) feeds changing 640 × 480 frames to the native viewfinder through stand-ins for the console camera service. A QR code appears while the opening button stays held. A different frame arrives before the shutter press. The test checks that quirc decodes the displayed frame only after a new press, then checks a missed scan, touch cancellation, retaking a photo, the saved JPEG’s color, timeouts and cleanup. The actual sensor, exposure and display timing still need hardware testing.
 
 ## Browser build
 
@@ -63,4 +71,4 @@ cd ..
 node sim/check-demo.mjs
 ```
 
-The Node check loads the packed WebAssembly, walks every example and verifies both displays, streaming and browser input. The published build uses Inter Regular. The viewer needs WebAssembly and `DecompressionStream`. To add an example, give it a stable ID, display name and button sequence in `scenes.json`. For example, `down a right down3 a` opens the first conversation and its workspace. Use `tap224,220` for a lower-screen tap at native coordinates. A URL fragment such as `#limits` starts the corresponding example.
+The packer verifies the compiled UI atlas against `assets/ui.bin`. The Node check loads the packed WebAssembly, walks every example and verifies both displays, streaming, browser input, terminal zoom, the camera shutter and retakes. The published build uses Inter Regular. The viewer needs WebAssembly and `DecompressionStream`. To add an example, give it a stable ID, display name and button sequence in `scenes.json`. For example, `down a right down3 a` opens the first conversation and its workspace. Use `tap224,220` for a lower-screen tap at native coordinates. A URL fragment such as `#limits` starts the corresponding example.

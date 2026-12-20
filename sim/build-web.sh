@@ -16,6 +16,9 @@ cat > out/jansson_private_config.h <<'EOF'
 #define HAVE_VSNPRINTF 1
 #define HAVE_STDARG_H 1
 EOF
-"${ZIG:-zig}" cc -target wasm32-wasi -mexec-model=reactor -Os -flto -Wl,--strip-all \
-    -Iinclude -I.. -Iout -I"$src" -DHAVE_CONFIG_H=1 -DT3DS_WEB=1 -std=gnu11 \
-    -DT3DS_ASSETS_FROM_SIM runner.c ../src/assets.S "$src"/*.c -o out/t3ds.wasm
+# Zig caches assembled objects without tracking .incbin dependencies.
+# Include the atlas fingerprint in the compilation key.
+atlas=$(cksum < ../assets/ui.bin)
+"${ZIG:-zig}" cc -target wasm32-wasi -mexec-model=reactor -Os -flto -Wl,--strip-all -DT3DS_ATLAS_VERSION="${atlas%% *}" \
+    -Iinclude -I.. -I../third_party/libvterm/include -Iout -I"$src" -DHAVE_CONFIG_H=1 -DT3DS_WEB=1 -std=gnu11 \
+    -DT3DS_ASSETS_FROM_SIM runner.c ../third_party/qrcodegen/qrcodegen.c ../third_party/libvterm/src/*.c ../third_party/md4c/md4c.c ../src/assets.S "$src"/*.c -o out/t3ds.wasm

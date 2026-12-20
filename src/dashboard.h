@@ -1,6 +1,6 @@
 /* Usage reports occupy the entire, wider upper screen. The touch screen
    always keeps the selectors in the same place. */
-static const u16 colors[CATEGORIES]={ACCENT,RGB(246,175,96),TEAL,RGB(226,137,203)};
+#define colors ((const u16[CATEGORIES]){ACCENT,RGB(246,175,96),TEAL,RGB(226,137,203)})
 static const char *partLabels[]={"Input","Output","Cache read","Cache write"};
 static void amountLabel(char *s,size_t cap,double v,bool money){
     const char *p=money?"$":"";
@@ -200,3 +200,4 @@ static void drawUsageControls(void){
     else if(metric!=LIMITS&&hasReport())buttonHint(&bottom,115,228,"A","Inspect",104);
     buttonHint(&bottom,237,228,"B","Back",77);
 }
+#undef colors

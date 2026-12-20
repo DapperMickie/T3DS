@@ -122,7 +122,7 @@ static void refresh(void){
     ensureVisible();
 }
 static void loadHost(int next){
-    forgetMobileShell();
+    activityReset();forgetMobileShell();
     resetNavigation();disconnectLive();resetUsage();homeTab=0;
     tab=cursor=total=0;nextPage=-1;inboxFetched=0;
     memset(tabSel,0,sizeof tabSel);memset(tabY,0,sizeof tabY);
@@ -206,6 +206,7 @@ static void activateRow(int i){
         case R_ADD_HOST:addEnvironment();break;
         case R_MENU:
             if(r.t>=START_TAB&&r.t<=PROGRESS){adjustPreference(r.t,1);break;}
+            if(r.t>=ALERT_MENU&&r.t<=HOST_MENU){settingsOpen(r.t);break;}
             panel=r.t;sel=panel==MACHINES?current:0;listY=0;
             if(panel==CATALOG&&!catalog)loadTools();
             build();ensureVisible();break;

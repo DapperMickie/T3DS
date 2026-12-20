@@ -35,9 +35,10 @@ static void editorRows(Page *p){
         action(E_BLANK,"Insert blank line");action(E_REMOVE,"Remove line");
         return;
     }
-    rowName(p,"Edit file","Review");
+    bool prompt=IS(edit->args,"taskPrompt");
+    rowName(p,prompt?"Edit prompt":"Edit file",prompt?"Apply":"Review");
     if(json_array_size(GET(edit->data,"changes"))){
-        action(E_REVIEW,"Review changes");
+        action(E_REVIEW,prompt?"Apply to draft":"Review changes");
         if(GET(edit->data,"undo"))action(E_UNDO,"Undo last change");
     }
     action(E_JUMP,"Go to line");
@@ -57,7 +58,8 @@ static void editorText(Page *p){
     json_t *changes=GET(edit->data,"changes");
     if(line<0){
         countPair("Unsaved changes",json_array_size(changes));
-        note("A edits a line. X reviews your changes before writing. B leaves the editor and discards unsaved changes.",FADED);
+        note(IS(edit->args,"taskPrompt")?"A edits a line. X applies your edits to the task draft. B discards them.":
+             "A edits a line. X reviews your changes before writing. B leaves the editor and discards unsaved changes.",FADED);
         return;
     }
     const char *s=lineStart(str(edit->data,"contents"),line>2?line-2:0);
@@ -119,9 +121,14 @@ static void editLine(Page *p,int code){
     for(int j=0;j<optionCount;j++)if(options[j].code==E_LINE&&options[j].arg==chosen)sel=j;
     ensureVisible();
 }
+static void flowReview(Page *p,const char *summary);
 static void reviewFile(Page *p){
     json_t *changes=GET(p->data,"changes"),*change;size_t i;
     if(json_equal(GET(p->data,"original"),GET(p->data,"contents"))){strcpy(status,"No changes to save");return;}
+    if(IS(p->args,"taskPrompt")){
+        Page *task=parentKind(SCHEDULE_EDIT);if(!task)return;
+        json_object_set(task->args,"prompt",GET(p->data,"contents"));previousPage();return;
+    }
     size_t n=1;
     EACH(changes,i,change)n+=strlen(str(change,"old"))+strlen(str(change,"new"))+40;
     char *summary=calloc(n,1);if(!summary)return;
@@ -130,6 +137,7 @@ static void reviewFile(Page *p){
         if(!IS(change,"insert")){tpAppend(summary,n,"- ");tpAppend(summary,n,str(change,"old"));tpAppend(summary,n,"\n");}
         if(!IS(change,"remove")){tpAppend(summary,n,"+ ");tpAppend(summary,n,str(change,"new"));tpAppend(summary,n,"\n");}
     }
+    if(parentKind(FLOW_DOCUMENT)){flowReview(p,summary);free(summary);return;}
     json_t *args=json_pack("{s:s,s:s,s:O}","cwd",str(p->args,"cwd"),"relativePath",str(p->args,"relativePath"),"contents",GET(p->data,"contents"));
     bool create=json_is_false(GET(parentKind(FILE_TEXT)->data,"exists"));
     confirmWrite("projects.writeFile",args,create?"Create file":"Save file",str(p->args,"relativePath"),summary,false);
