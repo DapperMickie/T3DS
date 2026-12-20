@@ -14,7 +14,9 @@ Try [Streaming reply](https://dappermickie.github.io/T3DS/#stream). Press W whil
 
 Try [Pair by QR](https://dappermickie.github.io/T3DS/#pairing). This opens a simulated viewfinder. Press **A** or click **Scan QR** to review a sample pairing, or press **B** to cancel. In [Take a photo](https://dappermickie.github.io/T3DS/#camera), press **A**, **B**, **A**, **A** to capture, retake and attach the sample. The demo never requests webcam access.
 
-In [Terminal keyboard](https://dappermickie.github.io/T3DS/#keys), use **T** to zoom, **Y** to show function keys, **X** to paste and **B** to put the keyboard away. The demo has no shell process. [Control a device](https://dappermickie.github.io/T3DS/#touch) uses a sample Android display. Pointer events stay in the local simulator.
+In [Terminal keyboard](https://dappermickie.github.io/T3DS/#keys), use **T** to zoom, **Y** to show function keys, **X** to paste and **B** to put the keyboard away. The demo has no shell process.
+
+Try [Preview shortcuts](https://dappermickie.github.io/T3DS/#previews). Press **A** to open **Emulator previews**. Press **B**, **Up**, **A** to switch to **Browser previews**. Both appear directly in thread actions. [Control an emulator](https://dappermickie.github.io/T3DS/#touch) uses a sample Android display. Pointer events stay in the local simulator.
 
 In [Control a browser](https://dappermickie.github.io/T3DS/#browser), tap the second checklist row on the lower screen. The upper screen updates as you check off items. Drag upward to the notes field and press X to type. The sample page is part of the simulator. Entering a URL never contacts a website.
 
@@ -47,7 +49,8 @@ python3 sim/shell.py @sidebar down a @thread r r @cost right @tokens right @limi
 python3 sim/shell.py 'tap 190 18' a down down a a @diff
 python3 sim/shell.py select a x a @viewfinder a @pairing
 python3 sim/shell.py right a down a down down down a @preview a @retake
-python3 sim/shell.py down a inbox right down down down down down down a @organize
+python3 sim/shell.py down a right down down down down down down @previews a @emulators
+python3 sim/shell.py down a inbox right down down down down down down down a @organize
 python3 sim/shell.py down a stream chunk chunk chunk @stream
 python3 sim/shell.py r down down a sidebar chunk chunk chunk chunk chunk chunk chunk chunk @live
 python3 sim/shell.py l a down down down down a @reactions

@@ -1,5 +1,5 @@
 static void testDevice(void){
-    locateSample();press(KEY_DRIGHT);choose(W_AREA);choose(W_DEVICES);choose(M_DEVICE);
+    locateSample();press(KEY_DRIGHT);choose(W_DEVICES);choose(M_DEVICE);
     choose(M_VIEW);assert(preview.active&&preview.device&&!deviceReady());
     deviceTouch("begin",4500,3100);assert(!deviceBus.packets&&!deviceBus.pressed);
     press(KEY_B);expectPage(REMOTE_DEVICE);choose(M_CONTROL);expectPage(REMOTE_VIEW);assert(deviceReady());
@@ -23,5 +23,7 @@ static void testDevice(void){
     COPY(typed,"ş");press(KEY_X);assert(deviceBus.packets==n+12);
     deviceBus.unavailable=true;n=deviceBus.packets;
     press(KEY_R);touchTap(99,99);press(KEY_A);assert(n==deviceBus.packets);
-    press(KEY_B);assert(!preview.active&&!deviceBus.ios);backTo(WORK_AREA);press(KEY_L);
+    press(KEY_B);assert(!preview.active&&!deviceBus.ios);backTo(DEVICES);
+    press(KEY_B);expectPage(CONTEXT);assert(options[sel].code==W_DEVICES);
+    press(KEY_L);
 }

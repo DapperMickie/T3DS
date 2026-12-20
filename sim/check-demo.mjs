@@ -75,7 +75,23 @@ for (const id of Object.keys(scenes)) {
     tap(218, 183); assert.equal(cstring(app.pageName()), 'Review photo');
     send('a'); assert.notEqual(cstring(app.pageName()), 'Review photo');
   }
+  if (id === 'previews') {
+    assert.equal(name, 'Actions');
+    send('a'); assert.equal(cstring(app.pageName()), 'Emulator previews');
+    send('b'); send('up'); send('a'); assert.equal(cstring(app.pageName()), 'Browser previews');
+  }
+  if (id === 'emulators') assert.equal(name, 'Emulator previews');
+  if (id === 'device') assert.equal(name, 'Device screen');
   if (id === 'touch') assert.equal(name, 'Control device');
+  if (id === 'workspace') assert.equal(name, 'Workspace');
+  if (id === 'hub') assert.equal(name, 'Thread activity');
+  if (id === 'goal') assert.equal(name, 'Thread goal');
+  if (id === 'handoff') assert.equal(name, 'Hand off thread');
+  if (id === 'guest') assert.equal(name, 'Guest sharing');
+  if (id === 'agent') assert.equal(name, 'Agent details');
+  if (id === 'reader') assert.equal(name, 'T3 Code');
+  if (id === 'app') assert.equal(name, 'Embedded app');
+  if (id === 'image') assert.equal(name, 'ridge.png');
   if (id === 'keys' || id === 'zoom') {
     assert.equal(name, 'Terminal keys');
     send('select'); assert(differs(a, frame(0)));

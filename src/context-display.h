@@ -5,7 +5,7 @@ static const char *actionDescription(int code,json_t *a){
     case W_APPROVALS:return "Review a request, grant permission or answer a question from the agent.";
     case W_SETTINGS:return "Change the provider, model, permissions and interaction mode for this thread.";
     case W_QUEUE:return "Edit, reorder or remove messages waiting for the current turn to finish.";
-    case W_AREA:return "See files, Git changes, terminal sessions, browser tabs and connected devices.";
+    case W_AREA:return "Browse files, review changes, manage branches or work in a terminal.";
     case W_SEND:return "Attach a file, dictate a reply, or choose whether to queue, steer or restart.";
     case W_READER:return "Read a message, view its attachments, open a published app or play it aloud.";
     case W_HUB:return "Set a goal, inspect agents and background work, start a side chat or move to a linked machine.";
@@ -22,7 +22,7 @@ static const char *actionDescription(int code,json_t *a){
     case W_BRANCH:return "Compare branches, switch checkouts or create a separate worktree.";
     case W_TERMINAL:return "See live output from this thread's shells. Review a command before sending it.";
     case W_BROWSE:return "Watch a tab or control it with the touchscreen. New tabs fit the 3DS display.";
-    case W_DEVICES:return "Discover devices, connect one to the thread or watch its screen.";
+    case W_DEVICES:return "Watch or control an Android emulator or iOS simulator on the host.";
     case W_PROJECT_SETTINGS:return "Rename, pin or archive this project and change automatic pulls.";
     case W_NEW_PR:return "Review the checkout, commits and any push before opening a pull request.";
     case W_PR:return "See pull requests for this project. Check the build or review a diff.";
