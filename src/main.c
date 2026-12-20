@@ -326,11 +326,11 @@ static int textW(const char *s,int size){
 #define CHAT_VIS ((239-CHAT_TOP)/CHAT_LH)
 #define CHAT_W 368
 #define BUBBLE_W 284
-enum { PLAIN, USER_NAME, AGENT_NAME, USER_LINE, EMPHASIS, FADED, ADDED, REMOVED, CODE_LINE, ACTIVITY };
+enum { PLAIN, USER_NAME, AGENT_NAME, USER_LINE, EMPHASIS, FADED, ADDED, REMOVED, CODE_LINE, ACTIVITY, RICH, INLINE_IMAGE };
 typedef struct {
     int length,first;
     char text[4096][128];
-    u8 kind[4096];
+    u8 kind[4096],ink[4096][128];
 } Log;
 static Log chat,inspector;
 static bool received;
@@ -341,7 +341,7 @@ static void setFirst(Log *log,int f){
     log->first=f>m?m:f<0?0:f;
 }
 typedef struct {int line;size_t offset;} WrapPoint;
-static void wrapFrom(Log *log,const char *body,int kind,int width,size_t offset,WrapPoint *tail){
+static void wrapStyled(Log *log,const char *body,int kind,int width,size_t offset,WrapPoint *tail,const u8 *ink){
     const char *s=body+offset;
     if(tail)memset(tail,0,2*sizeof *tail);
     int limit=width*16;
@@ -351,6 +351,7 @@ static void wrapFrom(Log *log,const char *body,int kind,int width,size_t offset,
             /* Keep the answer, even when the previous turns fill the log. */
             memmove(log->text,log->text+1024,3072*sizeof log->text[0]);
             memmove(log->kind,log->kind+1024,3072*sizeof log->kind[0]);
+            memmove(log->ink,log->ink+1024,3072*sizeof log->ink[0]);
             log->length=3072;logDropped+=1024;
         }
         int n=0,cut=-1,w=0;
@@ -366,17 +367,22 @@ static void wrapFrom(Log *log,const char *body,int kind,int width,size_t offset,
         if(!n && *s!='\n')n=(int)textUnit(s,BODY).bytes;
         if(tail){tail[0]=tail[1];tail[1]=(WrapPoint){log->length,(size_t)(s-body)};}
         log->kind[log->length]=kind;
+        if(ink)memcpy(log->ink[log->length],ink+(s-body),n);
         copyn(log->text[log->length++],sizeof log->text[0],s,n);
         s+=n;if(*s=='\n'||*s==' ')s++;
     }
 }
+static void wrapFrom(Log *log,const char *body,int kind,int width,size_t offset,WrapPoint *tail){
+    wrapStyled(log,body,kind,width,offset,tail,NULL);
+}
 static void wrapLog(Log *log,const char *s,int kind,int width){wrapFrom(log,s,kind,width,0,NULL);}
 static void addText(Log *log,const char *s,int kind){wrapLog(log,s,kind,kind==USER_LINE?BUBBLE_W:CHAT_W);}
+#include "markdown.h"
 static void addMessage(bool user,const char *body){
     if(!*body)return;
     if(chat.length)addText(&chat,"\n",PLAIN);
     addText(&chat,user?"You":"T3 Code",user?USER_NAME:AGENT_NAME);
-    addText(&chat,body,user?USER_LINE:PLAIN);
+    if(user)addText(&chat,body,USER_LINE);else richText(&chat,body,NULL);
 }
 static bool working(const char *s);
 #include "live.h"

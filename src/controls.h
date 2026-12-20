@@ -202,6 +202,11 @@ static bool update(void){
     bool redraw=pumpLive();
     if(usageOpen()||trackerOpen()||view==OVERLAY)redraw=false; /* live chat is off-screen */
     if(serviceRemote()||previewDirty)redraw=true;
+    if(tickAsset()||tickThumbnail())redraw=true;
+    if(speechTick()){
+        if(onPage()&&reading(currentPage()->kind))renderPage();
+        redraw=true;
+    }
     if(serviceSidebar(touching||(hidKeysHeld()&KEY_TOUCH)))redraw=true;
     static bool stale;
     if(stale!=sidebarStale()){

@@ -81,7 +81,10 @@ static void draftRows(Page *p){
     }
     action(D_SEND,create?"Review new thread":"Review message");
     action(D_DISCARD,"Discard draft");
-    if(!create)action(D_ACTIVITY,"Thread activity");
+    if(!create){
+        action(D_ACTIVITY,"Thread activity");
+        if(!strcmp(str(a,"threadId"),thread))action(W_READER,"Messages, apps & files");
+    }
 }
 static void draftText(Page *p){
     if(insertPage(p->kind)){insertText(p);return;}

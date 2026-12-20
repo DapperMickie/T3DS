@@ -40,6 +40,29 @@ static void scrollBar(PrintConsole *c,int y,int h,int pos,int total){
     int thumb=maxInt(13,h*h/total);
     box(c,c==&top?395:315,y+(h-thumb)*pos/(total-h),3,thumb,1,RAISED);
 }
+static void drawRich(Log *log,int line,int y){
+    const char *s=log->text[line];const u8 *style=log->ink[line];
+    int x=*style&MK_QUOTE?25:16;
+    if(*style&MK_BLOCK)box(&top,11,y-1,378,CHAT_LH,0,RAISED);
+    if(*style&MK_QUOTE)box(&top,14,y-1,2,CHAT_LH,0,ACCENT);
+    int baseline=sheetFlip>1?y+(lineH(BODY)-8)/2:y;
+    int pen=16*x;
+    while(*s){
+        TextUnit u=textUnit(s,BODY);int px=pen/16,right=(pen+u.advance+15)/16;
+        u8 flags=*style;
+        u16 color=(flags&MK_LINK)?ACCENT:(flags&MK_CODE)?TEAL:(flags&MK_BOLD)?INK:
+            (flags&MK_EM)?ACCENT:(flags&MK_QUOTE)?MUTED:SOFT;
+        if(flags&MK_CODE)box(&top,px,y,right-px,CHAT_LH-1,0,RAISED);
+        if(u.emoji>=0)drawEmoji(&top,px,baseline,u.emoji,BODY);
+        else{
+            blit(&top,px+u.glyph->left,baseline,u.glyph,color);
+            if(flags&MK_BOLD)blit(&top,px+1+u.glyph->left,baseline,u.glyph,color);
+        }
+        if(flags&MK_LINK)box(&top,px,y+CHAT_LH-2,right-px,1,0,ACCENT);
+        if(flags&MK_STRIKE)box(&top,px,y+CHAT_LH/2,right-px,1,0,color);
+        pen+=u.advance;style+=u.bytes;s+=u.bytes;
+    }
+}
 static void drawLog(Log *log){
     int first=log->first,last=minInt(log->length,first+CHAT_VIS);
     clipTop=CHAT_TOP-2;
@@ -47,6 +70,14 @@ static void drawLog(Log *log){
     for(int i=first;i<last;i++){
         int y=CHAT_TOP+(i-first)*CHAT_LH;
         const char *s=log->text[i];
+        if(log->kind[i]==INLINE_IMAGE){
+            int slot=log->ink[i][0],offset=log->ink[i][1]*CHAT_LH,w=thumbs[slot].w;
+            int left=log->ink[i][2]?385-w:14;
+            for(int j=0;j<CHAT_LH&&offset+j<thumbs[slot].h&&j+y<240;j++)
+                for(int x=0;x<w;x++)top.frameBuffer[(left+x)*240+239-j-y]=thumbs[slot].pixels[(offset+j)*THUMB_W+x];
+            continue;
+        }
+        if(log->kind[i]==RICH){drawRich(log,i,y);continue;}
         if(log->kind[i]==ACTIVITY){
             if(workCount){
                 const Activity *a=&work[workCount-1];
@@ -508,7 +539,9 @@ static void drawBottom(void){
 #include "browser-controls.h"
 #include "preview-draw.h"
 static void draw(void){
-    if(preview.active)previewDraw();else drawTop();
+    if(preview.active)previewDraw();
+    else if(onPage()&&currentPage()->kind==READ_ASSET&&picture.ready)memcpy(top.frameBuffer,picture.pixels,sizeof picture.pixels);
+    else drawTop();
     if(preview.active&&!preview.device)browserPanel();else drawBottom();
 }
 #ifndef T3DS_SIM

@@ -68,6 +68,7 @@ static void popPage(void){
     if(currentPage()->kind==PAIR_CHECK)discardPairing();
     if(currentPage()->kind==REMOTE_TERM)detachTerminal();
     if(currentPage()->kind==REMOTE_VIEW)previewStop();
+    if(currentPage()->kind==READ_ASSET)releaseAsset();
     Page *p=&stack[--depth];json_decref(p->args);json_decref(p->data);json_decref(p->local);memset(p,0,sizeof *p);
 }
 static void previousPage(void){
@@ -130,6 +131,7 @@ static void confirmWrite(const char *tag,json_t *args,const char *name,const cha
 }
 static void confirmFile(Page *p);
 static void checkFile(Page *p,const Remote *r);
+static void startAsset(Page *p,const Remote *r);
 static void remoteResult(const Remote *r){
     if(!strcmp(r->tag,"pullRequests.list")||!strcmp(r->tag,"issues.list")){receiveTickets(r);return;}
     Page *p=currentPage();if(!p)return;
@@ -149,6 +151,7 @@ static void remoteResult(const Remote *r){
     }
     json_decref(p->data);p->data=json_incref(r->value);
     p->error[0]=0;p->scroll=p->kind==REMOTE_TERM?4096:0;
+    if(p->kind==READ_ASSET)startAsset(p,r);
     renderPage();
 }
 #include "attachments.h"
@@ -237,7 +240,7 @@ static void changeChoice(int delta){
     if(waiting()||!optionCount){if(delta<0)previousPage();return;}
     Page *p=currentPage();Option *o=&options[sel];
     int c=o->code;
-    bool cycle=(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
+    bool cycle=(p->kind==READ_OPTIONS&&c==RD_RATE)||(p->kind==WORK_SNOOZE&&c==WK_ADJUST)||(p->kind==FILTERS&&(c==Q_STATE||c==Q_INVOLVE||c==Q_SORT||c==Q_DRAFT||c==Q_CHECK))||
                ((p->kind==SEND_DRAFT||p->kind==NEW_DRAFT)&&
                 (c==D_MODE||c==D_FRESH||c==D_RUNTIME||c==D_INTERACTION||c==D_WORKSPACE||c==D_ORIGIN))||
                (p->kind==SCHEDULE_EDIT&&c==AU_DAY);

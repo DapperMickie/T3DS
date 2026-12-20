@@ -122,6 +122,7 @@ int main(int argc,char **argv){
             else if(!strncmp(line,"type ",5))COPY(typed,line+5);
             else if(!strcmp(line,"offline"))simOffline=!simOffline;
             else if(!strcmp(line,"stream"))demoStart();
+            else if(!strcmp(line,"rich"))demoRich();
             else if(!strcmp(line,"activity"))demoActivity();
             else if(!strcmp(line,"sidebar"))demoSidebar();
             else if(!strcmp(line,"chunk")){demoAdvance();demoSidebarStep();}

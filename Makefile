@@ -7,8 +7,8 @@ CPPFLAGS += -I. -I$(PORT)/include -I$(TS)/include -I$(CTRU)/include
 all: T3DS.3dsx
 
 QR = $(wildcard third_party/quirc/*.c)
-T3DS.elf: src/main.c src/assets.S assets/ui.bin assets/icons.inc $(wildcard src/*.h) $(QR) $(wildcard third_party/quirc/*.h) src/roots.inc Makefile
-	$(CC) $(ARCH) $(CPPFLAGS) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -specs=3dsx.specs -Wl,--gc-sections $< src/assets.S $(QR) -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -lwslay -ljansson -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -ljpeg -lpng -lz -lctru -lm -o $@
+T3DS.elf: src/main.c src/assets.S assets/ui.bin assets/icons.inc $(wildcard src/*.h) $(QR) third_party/md4c/md4c.c third_party/md4c/md4c.h $(wildcard third_party/quirc/*.h) src/roots.inc Makefile
+	$(CC) $(ARCH) $(CPPFLAGS) -D__3DS__ -O2 -Wall -Wextra -Werror -mword-relocations -ffunction-sections -specs=3dsx.specs -Wl,--gc-sections $< src/assets.S third_party/md4c/md4c.c $(QR) -L$(TS)/lib -L$(PORT)/lib -L$(CTRU)/lib -lwslay -ljansson -lts3ds -lmbedtls -lmbedx509 -lmbedcrypto -ljpeg -lpng -lz -lctru -lm -o $@
 
 T3DS.smdh: assets/t3.png Makefile
 	smdhtool --create "T3DS" "T3 Code over Tailscale" "DapperMickie" assets/t3.png $@

@@ -78,6 +78,10 @@ static json_t *simResponse(const char *tag,json_t *args){
             "name","design","description","Review the layout and interaction.","enabled",1,
             "name","hidden","enabled",1,"userInvocable",0);
     }
+    if(!strcmp(tag,"assets.createUrl"))return json_pack("{s:s}","relativeUrl","/api/assets/fixture-token/demo.png");
+    if(!strcmp(tag,"mcpApps.toolInfo"))return json_pack("{s:b,s:b,s:s,s:{s:s,s:{s:s}}}","callable",1,"readOnly",1,"title","Load project summary","tool","description","Shows the current state of this sample project.","inputSchema","type","object");
+    if(!strcmp(tag,"mcpApps.callTool"))return json_pack("{s:[{s:s,s:s}]}","content","type","text","text","All checks passed.");
+    if(!strcmp(tag,"mcpApps.readResource"))return json_pack("{s:[{s:s,s:s}]}","contents","mimeType","text/html","text","<p>Preview</p>");
     json_t *r=simWorkReply(tag,args);
     if(!r)r=simMachineReply(tag,args);
     if(!r)r=simAutomationReply(tag,args);

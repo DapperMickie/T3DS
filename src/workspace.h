@@ -17,6 +17,7 @@ static void openWorkHub(json_t *a);
 #include "project-pages.h"
 #include "pr-create.h"
 #include "thread-tools.h"
+#include "reader.h"
 static bool projectScreen(int kind){
     return kind==PROJECT_OPTIONS||kind==PROJECT_ADD||kind==NEW_PROJECT_PATH||kind==PROJECT_ACTIONS;
 }
@@ -33,7 +34,7 @@ static bool sourceScreen(int kind){
 static bool machineScreen(int kind){
     return kind==REMOTE_VIEW||kind==TERMINAL||kind==DEVICES||kind==PREVIEWS||(kind>=REMOTE_TERM&&kind<=REMOTE_BROWSER);
 }
-static void clearWorkspace(void){json_decref(drafts);drafts=NULL;}
+static void clearWorkspace(void){resetMedia();json_decref(drafts);drafts=NULL;}
 static void contextMenu(void){
     if(view==OVERLAY||trackerOpen()||usageOpen())return;
     Row r=nrows?rowv[sel]:(Row){0};
@@ -63,7 +64,7 @@ static void showHistory(json_t *data){
         if(user&&!strcmp(str(it,"createdBy"),"system"))continue;
         if(!user&&(strcmp(type,"assistant_message")||(showProgress!=PROGRESS_ALL&&!strcmp(str(it,"phase"),"commentary"))))continue;
         if(any)gap();
-        note(user?"You":"T3 Code",EMPHASIS);note(str(it,"text"),PLAIN);any=true;
+        note(user?"You":"T3 Code",EMPHASIS);richText(&inspector,str(it,"text"),NULL);any=true;
     }
     if(!any)note("No visible messages in this part of the history.",FADED);
 }
@@ -113,6 +114,7 @@ static void filePick(Page *p,int code,int arg){
     }else if(code==W_MORE||code==W_PREV){p->index+=code==W_MORE?100:-100;sel=listY=p->scroll=0;}
 }
 static void workspaceRows(Page *p){
+    if(reading(p->kind)){readerRows(p);return;}
     if(workScreen(p)){workRows(p);return;}
     if(projectScreen(p->kind)){projectPageRows(p);return;}
     if(newPrScreen(p->kind)){prCreateRows(p);return;}
@@ -137,6 +139,7 @@ static void workspaceRows(Page *p){
             action(W_ORGANIZE,"Organize thread");
             action(W_HUB,"Goals, agents & handoff");
             if(IS(a,"open")){
+                action(W_READER,"Messages, apps & files");
                 if(json_is_string(historyCursor))action(W_HISTORY,"Earlier messages");
                 if(runPlan)action(W_PLAN,"Plan");
                 if(working(state))action(W_STOP,"Stop run");
@@ -187,6 +190,7 @@ static void workspaceRows(Page *p){
     }
 }
 static void workspaceText(Page *p){
+    if(reading(p->kind)){readerText(p);return;}
     if(workScreen(p)){workText(p);return;}
     if(projectScreen(p->kind)){projectPageText(p);return;}
     if(newPrScreen(p->kind)){prCreateText(p);return;}
@@ -246,6 +250,8 @@ static void organizeThread(Page *p,int code,int arg){
          archived?str(archived,"title"):str(a,"title"),options[sel].value,true);
 }
 static void workspacePick(Page *p,int code,int arg,int delta){
+    if(reading(p->kind)){readerPick(p,code,arg,delta);return;}
+    if(code==W_READER){openReader();return;}
     if(workScreen(p)){workPick(p,code,arg,delta);return;}
     if(projectScreen(p->kind)){projectPagePick(p,code,arg,delta);return;}
     if(newPrScreen(p->kind)){prCreatePick(p,code,arg,delta);return;}
@@ -315,6 +321,7 @@ static void workspacePick(Page *p,int code,int arg,int delta){
 }
 static void workspaceSaved(const Remote *r){
     int parent=depth>1?stack[depth-2].kind:-1;
+    if(reading(parent)){readerSaved(r);return;}
     if(depth>1&&workScreen(&stack[depth-2])){workSaved(r);return;}
     if(newPrScreen(parent)){prCreateSaved(r);return;}
     if(projectScreen(parent)){projectPageSaved(r);return;}

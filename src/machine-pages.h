@@ -16,6 +16,7 @@ static void openBrowserURL(const char *id,const char *url){
 }
 static const char *machineThread(void){
     Page *c=parentKind(CONTEXT);
+    if(parentKind(READER))return str(parentKind(READER)->args,"threadId");
     return c?str(c->args,"threadId"):"";
 }
 static void machinePageOpen(int kind,json_t *context){

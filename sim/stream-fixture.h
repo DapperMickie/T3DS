@@ -132,3 +132,17 @@ static void demoAdvance(void){
     if(done)pushEvent((int)feed.sequence+1,"run.updated",json_pack("{s:s}","status","completed"));
     step(0);
 }
+static void demoRich(void){
+    if(!ws||!feed.haveSnapshot)return;
+    int seq=(int)feed.sequence;
+    pushEvent(++seq,"turn-item.updated",json_pack("{s:s,s:s,s:s,s:{s:{s:s,s:s,s:s,s:s}}}",
+        "type","dynamic_tool_call","id","atlas-app","toolName","atlas.overview","output","t3McpApp",
+        "server","atlas","tool","overview","resourceUri","ui://atlas/report","attachmentId","report.html"));
+    pushEvent(++seq,"message.updated",json_pack("{s:s,s:s,s:s,s:[{s:s,s:s,s:s,s:s,s:i},{s:s,s:s,s:s,s:s,s:i}]}",
+        "id","demo-markdown","role","assistant","text",
+        "## Trail notes\nThe **ridge route** is ready. Open [the map](https://example.invalid/map) or check the files below.\n\n"
+        "- [x] Cache the terrain tiles\n- [x] Verify \x60offline\x60 mode\n- [ ] Walk the route at sunset",
+        "attachments","type","image","name","ridge.png","id","ridge.png","mimeType","image/png","sizeBytes",21700,
+        "type","file","name","notes.md","id","notes.md","mimeType","text/markdown","sizeBytes",60));
+    now+=900;tick();
+}

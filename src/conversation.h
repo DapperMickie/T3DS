@@ -84,8 +84,10 @@ static void updateMessage(json_t *v,bool record){
                             strcmp(str(v,"delivery"),"async")));
     }
     if(json_is_string(GET(v,"runId")))json_object_set(m,"runId",GET(v,"runId"));
-    if(json_is_array(GET(v,"attachments")))
+    if(json_is_array(GET(v,"attachments"))){
+        json_object_set(m,"attachments",GET(v,"attachments"));
         json_object_set_new(m,"files",json_integer(json_array_size(GET(v,"attachments"))));
+    }
     /* A replacement is not necessarily an append. Invalidate the wrapped
        suffix even when it is still the same message object. */
     if(m==feed.tail)memset(feed.wrap,0,sizeof feed.wrap);
@@ -188,7 +190,7 @@ static void receiveSnapshot(json_t *part){
     }
     json_array_foreach(visible,i,v){
         if(working(state))updateActivity(v);
-        if(!isChatItem(v))continue;
+        if(!isChatItem(v)){noteApp(v);continue;}
         json_t *r=GET(records,str(v,"messageId"));
         if(r&&chatHidden(r))continue;
         if(r)updateMessage(r,true);
@@ -214,7 +216,7 @@ static void threadEvent(json_t *part){
     }else if(!strcmp(type,"message.updated"))updateMessage(payload,true);
     else if(!strcmp(type,"turn-item.updated")){
         if(isChatItem(payload))updateMessage(payload,false);
-        else if(updateActivity(payload))changed=true;
+        else if(noteApp(payload)|updateActivity(payload))changed=true;
     }
     else if(!strcmp(type,"runtime-request.updated"))updateRequirement(payload);
     else if(!strcmp(type,"plan.updated")){
@@ -237,7 +239,7 @@ static void threadUnavailable(void){
 static void receiveMessage(json_t *root){
     heartbeatDeadline=0;
     if(!strcmp(str(root,"_tag"),"Pong"))return;
-    if(receiveSidebar(root))return;
+    if(receiveSidebar(root)||receiveThumbnail(root))return;
     if(!*feed.request||strcmp(str(root,"requestId"),feed.request)){
         receiveUsage(root);receiveRemote(root);return;
     }

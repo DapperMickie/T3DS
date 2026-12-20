@@ -161,6 +161,7 @@ static void stress(void){
 #include "browser-checks.h"
 #include "emoji-checks.h"
 #include "sidebar-checks.h"
+#include "reader-checks.h"
 #include "work-checks.h"
 #include "insert-checks.h"
 static void checks(void){
@@ -173,6 +174,7 @@ static void checks(void){
     testThreadActions();puts("PASS configuration, message queue, approval and question");
     testInserts();puts("PASS skill completion, commands, file and model mentions, prompt links and private camera drafts");
     testWorkTools();puts("PASS goals, handoff, side chats, agents, guest messages, custom snooze and arrangement");
+    testReader();puts("PASS Markdown, app identity, inline images, attachments, chunked HTTP and MP3 playback");
     testTracker();puts("PASS PR creation, issue creation, review, checks, diff, comment and edit");
     testEmoji();puts("PASS mobile icon masks, joined emoji, safe wrapping, shortcodes and PR/issue reactions");
     testGit();puts("PASS commits, worktree confirmation, Git progress and premature exit");

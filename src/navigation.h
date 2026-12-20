@@ -12,7 +12,8 @@ enum {
     FLOW_QUESTION,SCHEDULE_EDIT,ATTACHMENTS,ATTACH_FILE,NEW_OPTION,NEW_CHOICE,CONNECTION_INFO,NEW_PROJECT_PATH,REMOTE_VIEW,FILE_LINE,PR_CREATE,PR_PROJECT,PR_BASE,PR_ACTIONS,PAIR_ADD,PAIR_CHECK,PAIR_DROP,
     WORK_HUB,WORK_GOAL,WORK_HANDOFF,WORK_DESTINATION,WORK_AGENT,WORK_CHILD,WORK_GUEST,
     WORK_GUEST_MESSAGE,WORK_ARRANGE,WORK_SNOOZE,WORK_SEND,WORK_GROUP,WORK_SHARE_LINK,
-    INSERT_MENU,INSERT_LIST,INSERT_IMPORT
+    INSERT_MENU,INSERT_LIST,INSERT_IMPORT,
+    READER,READ_ARTICLE,READ_ASSET,READ_APP,READ_ACTION,READ_SOURCE,READ_OPTIONS,READ_APP_INFO,READ_APP_RESULT
 };
 typedef struct {
     int code,arg;
@@ -42,7 +43,9 @@ static void action(int code,const char *label){option(code,0,label,NULL,NULL);}
 static void rowName(Page *p,const char *name,const char *shortcut){
     COPY(p->name,name);COPY(p->shortcut,shortcut?shortcut:"");
 }
+static void releaseAsset(void);
 static void clearPages(void){
+    releaseAsset();
     discardPairing();
     if(preview.active)previewStop();
     while(depth){
