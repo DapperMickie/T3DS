@@ -1,7 +1,7 @@
 /* The metadata subscription is environment-wide. Only expose sessions belonging
    to the thread that opened the sheet. Keep UI context out of wire payloads. */
 enum { M_REFRESH=700,M_NEW,M_SESSION,M_WRITE,M_BREAK,M_CLOSE,M_DEVICE,M_SCAN,
-       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT,M_CONTROL,M_COPY,M_ROTATE,M_OPEN_LINK,M_THEME,M_SHAKE };
+       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT,M_CONTROL,M_COPY,M_ROTATE,M_OPEN_LINK,M_THEME,M_SHAKE,M_KEYS,M_FIT,M_ZOOM,M_FOLLOW,M_CLEAR };
 static bool browserURL(const char *url){
     size_t n=!strncasecmp(url,"https://",8)?8:!strncasecmp(url,"http://",7)?7:0;
     if(!n||!url[n]||strpbrk(url," \r\n\t")||strlen(url)>2048)return false;
@@ -28,7 +28,7 @@ static void machinePageOpen(int kind,json_t *context){
 }
 static void machineObserve(const char *tid,const char *id){
     fetchPage(REMOTE_TERM,"terminal.observe",json_pack("{s:s,s:s,s:i}",
-        "threadId",tid,"terminalId",id,"maxHistoryBytes",4096));
+        "threadId",tid,"terminalId",id,"maxHistoryBytes",98304));
 }
 static void machinePageRows(Page *p){
     json_t *d=p->data,*v,*a=p->args;size_t i;
@@ -48,8 +48,18 @@ static void machinePageRows(Page *p){
         v=GET(d,"snapshot");
         if(!strcmp(str(v,"status"),"running")&&!strcmp(str(v,"threadId"),tid)
            &&!strcmp(str(v,"terminalId"),str(a,"terminalId"))){
+            if(term.screen&&*terminalSubscription)
+                option(M_KEYS,0,"Live keyboard","", "Keys go straight to this shell");
             action(M_WRITE,"Send command");action(M_BREAK,"Send Ctrl+C");
+            if(term.screen&&*terminalSubscription){
+                option(M_FIT,0,"Resize shared PTY",term.zoom?"50 x 16":"80 x 24","Affects all connected clients");
+                action(M_CLEAR,"Clear terminal");
+            }
             action(M_CLOSE,"Close terminal");
+        }
+        if(term.screen){
+            option(M_ZOOM,0,"Text size",term.zoom?"Large":"Compact","Circle Pad pans the screen");
+            action(M_FOLLOW,"Follow cursor");
         }
         break;
     case DEVICES:
@@ -90,7 +100,7 @@ static void machinePageRows(Page *p){
     }
     action(M_REFRESH,"Refresh");
 }
-/* Plain scrollback only. Suppress CSI, OSC and other terminal control strings. */
+/* Low-memory fallback. Suppress CSI, OSC and other terminal control strings. */
 static void machineHistory(const char *s){
     size_t n=strlen(s);
     if(n>4096){s+=n-4096;while((*s&0xc0)==0x80)s++;}
@@ -117,7 +127,11 @@ static void terminalEvent(json_t *event){
     if(!v||strcmp(str(p->args,"threadId"),str(event,"threadId"))||
        strcmp(str(p->args,"terminalId"),str(event,"terminalId")))return;
     const char *type=str(event,"type");
+    json_int_t seq=json_integer_value(GET(event,"sequence"));
+    if(seq&&seq<=term.sequence&&!GET(event,"snapshot"))return;
+    if(seq)term.sequence=seq;
     if(!strcmp(type,"output")){
+        termWrite(str(event,"data"),json_string_length(GET(event,"data")));
         const char *s=str(v,"history"),*data=str(event,"data");
         size_t m=strlen(s),n=strlen(data);
         if(n>4096){data+=n-4096;n=4096;}
@@ -126,11 +140,23 @@ static void terminalEvent(json_t *event){
         memcpy(buf,s,m);memcpy(buf+m,data,n);buf[m+n]=0;
         char *first=buf;while((*first&0xc0)==0x80)first++;
         putString(v,"history",first);
-    }else if(!strcmp(type,"cleared"))putString(v,"history","");
-    else if(!strcmp(type,"exited")||!strcmp(type,"closed")||!strcmp(type,"error")){
-        putString(v,"status",type);
+    }else if(!strcmp(type,"cleared")){
+        putString(v,"history",str(event,"pendingControlSequence"));
+        json_object_del(v,"historySequenceState");putInt(v,"sequence",seq);termBegin(v);
+    }else if(!strcmp(type,"activity")){
+        if(GET(event,"cols")&&GET(event,"rows")){
+            putInt(v,"cols",NUM(event,"cols"));putInt(v,"rows",NUM(event,"rows"));
+            termSize(NUM(event,"cols"),NUM(event,"rows"));
+        }
+        if(*str(event,"label"))putString(v,"label",str(event,"label"));
+    }else if(!strcmp(type,"exited")||!strcmp(type,"closed")||!strcmp(type,"error")){
+        termEndInput();putString(v,"status",type);
         if(GET(event,"exitCode"))json_object_set(v,"exitCode",GET(event,"exitCode"));
-    }else if(GET(event,"snapshot"))json_object_update(v,GET(event,"snapshot"));
+    }else if(GET(event,"snapshot")){
+        json_t *next=GET(event,"snapshot");
+        if(strcmp(str(next,"threadId"),str(p->args,"threadId"))||strcmp(str(next,"terminalId"),str(p->args,"terminalId")))return;
+        json_object_clear(v);json_object_update(v,next);termBegin(v);
+    }
     else return;
     terminalChanged=true;
 }
@@ -142,7 +168,8 @@ static void machinePageText(Page *p){
         if(json_is_integer(GET(v,"exitCode")))countPair("Exit",NUM(v,"exitCode"));
         note(*terminalSubscription?"Live output":"Y refreshes recent output",FADED);
         if(d&&!v)note("No terminal snapshot received",REMOVED);
-        machineHistory(str(v,"history"));return;
+        if(!term.screen)machineHistory(str(v,"history"));
+        return;
     }
     if(p->kind==REMOTE_DEVICE){
         note(str(a,"name"),EMPHASIS);pair("Host",str(a,"hostId"));pair("Device",str(a,"id"));
@@ -204,13 +231,26 @@ static void machinePagePick(Page *p,int code,int arg,int delta){
         const char *cwd=str(c->args,"cwd");
         if(!keyboard("Shell working directory",cwd))return;
         char id[64];snprintf(id,sizeof id,"3ds-%llu",(unsigned long long)osGetTime());
-        q=json_pack("{s:s,s:s,s:s}","threadId",tid,"terminalId",id,"cwd",entry);
+        q=json_pack("{s:s,s:s,s:s,s:i,s:i}","threadId",tid,"terminalId",id,"cwd",entry,"cols",80,"rows",24);
         snprintf(target,sizeof target,"%s / %s",tid,id);
         confirmWrite("terminal.open",q,"Start shell",target,entry,false);break;
     }
     case M_SESSION:
         v=json_array_get(GET(d,"terminals"),arg);
         if(v)machineObserve(tid,str(v,"terminalId"));
+        break;
+    case M_KEYS:
+        if(term.screen&&*terminalSubscription){term.keyboard=true;termLive();}
+        break;
+    case M_ZOOM:term.zoom=!term.zoom;termLive();renderPage();break;
+    case M_FOLLOW:termLive();break;
+    case M_FIT:case M_CLEAR:
+        q=json_pack("{s:s,s:s}","threadId",tid,"terminalId",str(a,"terminalId"));
+        if(code==M_FIT){
+            putInt(q,"cols",termWidth());putInt(q,"rows",termHeight());
+            confirmWrite("terminal.resize",q,"Resize shell",str(a,"terminalId"),
+                         term.zoom?"Change the shared terminal to 50 x 16":"Change the shared terminal to 80 x 24",false);
+        }else confirmWrite("terminal.clear",q,"Clear shell",str(a,"terminalId"),"Remove the shared scrollback.",false);
         break;
     case M_WRITE:case M_BREAK:case M_CLOSE:{
         const char *id=str(a,"terminalId");

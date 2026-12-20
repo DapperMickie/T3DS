@@ -210,6 +210,7 @@ static json_t *simConfig(void){
     return json_pack("{s:s,s:{s:o}}","type","compactSnapshot","config","providers",ps);
 }
 #include "fixtures.h"
+static char simTermSub[16];
 static bool serviceSocket(void){
     if(simOffline||broken)return false;
     if(simSlow||!json_array_size(pending))return true;
@@ -229,6 +230,17 @@ static bool serviceSocket(void){
                     !strcmp(tag,"subscribeServerConfig")?simConfig():simProjection());
     else r=json_pack("{s:s,s:s,s:{s:s,s:o}}","_tag","Exit","requestId",id,"exit","_tag","Success","value",
                      !strcmp(tag,"server.getUsageSummary")?simUsage(GET(req,"payload")):simResponse(tag,GET(req,"payload")));
+    if(!simBad&&!strcmp(tag,"terminal.observe"))COPY(simTermSub,id);
+    if(!simBad&&!strcmp(tag,"terminal.write")&&*simTermSub&&!json_is_true(GET(GET(req,"payload"),"reply"))){
+        json_t *a=GET(req,"payload");
+        const char *s=str(a,"data");
+        if(*s==127)s="\b \b";
+        else if(*s==3)s="^C\r\n$ ";
+        else if(strchr(s,'\r'))s="\r\n\033[90mOffline demo. No command executed.\033[0m\r\n$ ";
+        json_t *echo=json_pack("{s:s,s:s,s:[{s:s,s:s,s:s,s:s}]}","_tag","Chunk","requestId",simTermSub,"values",
+                        "threadId",str(a,"threadId"),"terminalId",str(a,"terminalId"),"type","output","data",s);
+        receiveMessage(echo);json_decref(echo);
+    }
     assert(r);receiveMessage(r);
     json_decref(r);json_decref(req);return true;
 }

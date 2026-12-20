@@ -12,7 +12,13 @@ static json_t *simMachineFind(json_t *list,json_t *args,const char *field,size_t
 static json_t *simMachineShell(const char *tid,const char *id,const char *cwd){
     return json_pack("{s:s,s:s,s:s,s:s,s:s,s:s,s:i,s:b}",
         "threadId",tid,"terminalId",id,"cwd",cwd,"status","running","label",id,
-        "history","\033[32mOffline shell\033[0m\r\n$ ","pid",42,"supportsConditionalWrites",1);
+        "history","\033[1;36mAtlas\033[0m  \033[90m·  /sample/atlas  ·  main\033[0m\r\n\r\n"
+            "\033[92m$\033[0m npm test\r\n\r\n"
+            "  \033[42;30m PASS \033[0m  src/sidebar.test.ts \033[90m(14 tests)\033[0m\r\n"
+            "  \033[42;30m PASS \033[0m  src/reader.test.ts  \033[90m(9 tests)\033[0m\r\n"
+            "  \033[42;30m PASS \033[0m  src/bridge.test.ts  \033[90m(8 tests)\033[0m\r\n\r\n"
+            "   Files   \033[32m3 passed\033[0m\r\n   Tests   \033[32m31 passed\033[0m\r\n"
+            "   Time    1.28 s\r\n\r\n\033[92m$\033[0m ","pid",42,"supportsConditionalWrites",1);
 }
 static json_t *simMachineTab(const char *tid,const char *id,const char *url){
     return json_pack("{s:s,s:s,s:s,s:{s:s,s:s,s:s}}","threadId",tid,"tabId",id,"runtime","server",
@@ -48,6 +54,14 @@ static json_t *simMachineReply(const char *tag,json_t *args){
                          !strcmp(str(args,"data"),"\003")?"^C":str(args,"data"));
                 json_object_set_new(v,"history",json_string(line));
             }
+            return json_null();
+        }
+        if(!strcmp(tag,"terminal.resize")){
+            if(v)json_object_update(v,args);
+            return json_null();
+        }
+        if(!strcmp(tag,"terminal.clear")){
+            if(v)json_object_set_new(v,"history",json_string(""));
             return json_null();
         }
         if(!strcmp(tag,"terminal.close")){

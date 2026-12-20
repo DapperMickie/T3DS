@@ -135,6 +135,10 @@ static void startAsset(Page *p,const Remote *r);
 static void remoteResult(const Remote *r){
     if(!strcmp(r->tag,"pullRequests.list")||!strcmp(r->tag,"issues.list")){receiveTickets(r);return;}
     Page *p=currentPage();if(!p)return;
+    if(p->kind==REMOTE_TERM&&r->write&&!strcmp(r->tag,"terminal.write")){
+        if(r->error[0]){termEndInput();COPY(p->error,r->error);COPY(status,r->error);renderPage();}
+        return;
+    }
     if(p->kind==CONFIRM&&p->mode==2&&!strcmp(r->tag,"projects.readFile")){checkFile(p,r);return;}
     if(r->error[0]){
         COPY(p->error,r->error);

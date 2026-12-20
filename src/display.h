@@ -231,9 +231,12 @@ static void drawPreview(void){
     buttonHint(&top,259,218,"SELECT","Settings",132);
 }
 #include "context-display.h"
+#include "terminal-input.h"
+#include "terminal-draw.h"
 static void drawPanelTop(void){
     if(onPage()){
         Page *p=currentPage();
+        if(termPage()){termDraw();return;}
         if(optionCount&&(p->kind==CONTEXT||p->kind==WORK_AREA||p->kind==ORGANIZE)){drawContext(p);return;}
         heading(p->name);
         pageText();drawLog(&inspector);
@@ -506,7 +509,7 @@ static void drawBottom(void){
         drawList();rule(&bottom,216);
         bool pref=panel==HOME&&nrows&&rowv[sel].t>=START_TAB&&rowv[sel].t<=PROGRESS;
         if(!waiting()&&nrows)buttonHint(&bottom,15,228,"A",detail?"Run":panel==CATALOG?"Inspect":pref?"Change":onPage()?"Select":"Open",103);
-        if(onPage()&&inspector.length>CHAT_VIS)buttonHint(&bottom,110,228,"Pad","Scroll",108);
+        if(onPage()&&(inspector.length>CHAT_VIS||termPage()))buttonHint(&bottom,110,228,"Pad","Scroll",108);
         if(panel==MACHINES&&nrows&&rowv[sel].kind==R_HOST)buttonHint(&bottom,113,228,">","Details",105);
         if(!saving()&&(count||onPage()))buttonHint(&bottom,234,228,"B",waiting()?"Cancel":"Back",84);
     }else if(trackerOpen()){
@@ -543,7 +546,8 @@ static void draw(void){
     if(preview.active)previewDraw();
     else if(onPage()&&currentPage()->kind==READ_ASSET&&picture.ready)memcpy(top.frameBuffer,picture.pixels,sizeof picture.pixels);
     else drawTop();
-    if(preview.active&&preview.device&&preview.interactive)devicePanel();
+    if(termPage()&&term.keyboard)termKeyboard();
+    else if(preview.active&&preview.device&&preview.interactive)devicePanel();
     else if(preview.active&&!preview.device)browserPanel();else drawBottom();
 }
 #ifndef T3DS_SIM
