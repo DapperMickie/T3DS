@@ -55,6 +55,7 @@ static json_t *simMachineReply(const char *tag,json_t *args){
             return json_null();
         }
     }
+    if(!strcmp(tag,"device.action"))return json_object();
     if(!strcmp(tag,"device.list"))
         return json_pack("{s:s,s:[{s:s,s:s,s:s,s:s,s:s,s:b,s:b}],s:o}",
             "hostStatus","ready","devices","id","emu-1","hostId","local","platform","android",

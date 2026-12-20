@@ -1,7 +1,7 @@
 /* The metadata subscription is environment-wide. Only expose sessions belonging
    to the thread that opened the sheet. Keep UI context out of wire payloads. */
 enum { M_REFRESH=700,M_NEW,M_SESSION,M_WRITE,M_BREAK,M_CLOSE,M_DEVICE,M_SCAN,
-       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT,M_CONTROL,M_COPY };
+       M_CONNECT,M_DISCONNECT,M_TAB,M_URL,M_RELOAD,M_TAB_CLOSE,M_VIEW,M_EXIT,M_CONTROL,M_COPY,M_ROTATE,M_OPEN_LINK,M_THEME,M_SHAKE };
 static bool browserURL(const char *url){
     size_t n=!strncasecmp(url,"https://",8)?8:!strncasecmp(url,"http://",7)?7:0;
     if(!n||!url[n]||strpbrk(url," \r\n\t")||strlen(url)>2048)return false;
@@ -62,8 +62,9 @@ static void machinePageRows(Page *p){
         break;
     case REMOTE_DEVICE:
         rowName(p,"Device","");
-        if(IS(a,"booted"))action(M_VIEW,"View screenshot");
+        if(IS(a,"booted")){action(M_VIEW,"Watch device");action(M_CONTROL,"Control on 3DS");}
         if(*tid)action(M_CONNECT,IS(a,"booted")?"Connect to thread":"Boot and connect");
+        if(IS(a,"booted")){action(M_OPEN_LINK,"Open URL on device");action(M_ROTATE,"Rotate device");action(M_THEME,"Change appearance");action(M_SHAKE,"Shake device");}
         return;
     case PREVIEWS:
         rowName(p,"Browser previews","");
@@ -147,6 +148,7 @@ static void machinePageText(Page *p){
         note(str(a,"name"),EMPHASIS);pair("Host",str(a,"hostId"));pair("Device",str(a,"id"));
         pair("Platform",str(a,"platform"));pair("Version",str(a,"version"));
         note(IS(a,"physical")?"Physical device":"Virtual device",FADED);
+        gap();note("Watch only, or choose Control for taps, swipes and keyboard input. B exits.",PLAIN);
         if(!*machineThread())note("Select a thread to connect",FADED);
         return;
     }
@@ -192,7 +194,7 @@ static void machinePagePick(Page *p,int code,int arg,int delta){
     /* fall through */
     case -1:
         if(*str(a,"tabId"))previewStart(tid,str(a,"tabId"),NULL,currentPage()->mode!=0);
-        else previewStart(str(a,"hostId"),str(a,"id"),str(a,"platform"),false);
+        else previewStart(str(a,"hostId"),str(a,"id"),str(a,"platform"),currentPage()->mode!=0);
         break;
     case M_EXIT:previousPage();break;
     case M_REFRESH:reloadPage();break;
@@ -234,6 +236,19 @@ static void machinePagePick(Page *p,int code,int arg,int delta){
         v=json_array_get(GET(d,code==M_DEVICE?"devices":"sessions"),arg);
         if(v)showPage(code==M_DEVICE?REMOTE_DEVICE:REMOTE_BROWSER,json_incref(v));
         break;
+    case M_OPEN_LINK:case M_ROTATE:case M_THEME:case M_SHAKE:{
+        const char *type=code==M_OPEN_LINK?"openUrl":code==M_ROTATE?"setOrientation":code==M_THEME?"setAppearance":"shake";
+        const char *name=code==M_OPEN_LINK?"Open on device":code==M_ROTATE?"Rotate device":code==M_THEME?"Change appearance":"Shake device";
+        const char *value="Send a shake gesture to this device.";
+        if(code==M_OPEN_LINK){
+            if(!keyboard("Address on device","https://"))return;
+            if(!browserURL(entry)){strcpy(status,"Use an HTTP or HTTPS address");return;}value=entry;
+        }else if(code==M_ROTATE)value=IS(pageState(p),"wide")?"portrait":"landscape_left";
+        else if(code==M_THEME)value=IS(pageState(p),"dark")?"light":"dark";
+        q=json_pack("{s:s,s:s,s:s}","hostId",str(a,"hostId"),"deviceId",str(a,"id"),"type",type);
+        if(code!=M_SHAKE)putString(q,code==M_OPEN_LINK?"url":"value",value);
+        confirmWrite("device.action",q,name,str(a,"name"),value,false);break;
+    }
     case M_CONNECT:case M_DISCONNECT:{
         bool open=code==M_CONNECT;
         v=open?a:json_array_get(GET(d,"sessions"),arg);
@@ -260,6 +275,11 @@ static void machinePagePick(Page *p,int code,int arg,int delta){
 static void machinePageSaved(const Remote *r){
     previousPage();
     Page *p=currentPage();if(!p)return;
+    if(!strcmp(r->tag,"device.action")&&p->kind==REMOTE_DEVICE){
+        if(!strcmp(str(r->args,"type"),"setOrientation"))putFlag(pageState(p),"wide",!strcmp(str(r->args,"value"),"landscape_left"));
+        if(!strcmp(str(r->args,"type"),"setAppearance"))putFlag(pageState(p),"dark",!strcmp(str(r->args,"value"),"dark"));
+        strcpy(status,"Sent to device");return;
+    }
     if(!strcmp(r->tag,"terminal.open")){
         if(p->kind==TERMINAL&&json_is_object(r->value)&&*str(r->value,"terminalId"))
             json_array_append(GET(p->data,"terminals"),r->value);

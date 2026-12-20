@@ -103,6 +103,7 @@ static void moveFocus(int delta){
     }
 }
 static bool input(u32 k){
+    if(preview.active&&preview.device&&preview.interactive){touching=false;pressRow=-1;return deviceInput(k);}
     if(preview.active&&!preview.device){
         touching=false;pressRow=-1;
         return browserInput(k);

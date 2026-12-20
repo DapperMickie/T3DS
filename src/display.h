@@ -538,11 +538,13 @@ static void drawBottom(void){
 }
 #include "browser-controls.h"
 #include "preview-draw.h"
+#include "device-controls.h"
 static void draw(void){
     if(preview.active)previewDraw();
     else if(onPage()&&currentPage()->kind==READ_ASSET&&picture.ready)memcpy(top.frameBuffer,picture.pixels,sizeof picture.pixels);
     else drawTop();
-    if(preview.active&&!preview.device)browserPanel();else drawBottom();
+    if(preview.active&&preview.device&&preview.interactive)devicePanel();
+    else if(preview.active&&!preview.device)browserPanel();else drawBottom();
 }
 #ifndef T3DS_SIM
 static void showPending(const char *message,bool canCancel){

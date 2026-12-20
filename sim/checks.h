@@ -159,6 +159,7 @@ static void stress(void){
 #include "workspace-checks.h"
 #include "conversation-checks.h"
 #include "browser-checks.h"
+#include "device-checks.h"
 #include "emoji-checks.h"
 #include "sidebar-checks.h"
 #include "reader-checks.h"
@@ -179,6 +180,7 @@ static void checks(void){
     testEmoji();puts("PASS mobile icon masks, joined emoji, safe wrapping, shortcodes and PR/issue reactions");
     testGit();puts("PASS commits, worktree confirmation, Git progress and premature exit");
     testMachine();puts("PASS shell stream isolation, terminal input review, device and browser previews");
+    testDevice();puts("PASS Android and iOS control, drag capture, rotation, keyboard and read-only Watch");
     testBrowser();puts("PASS server tab creation, watch, control handoff, tap mapping, scroll, keyboard, viewport and desktop copy");
     testAutomation();puts("PASS scheduled task edit, pause and workflow question");
     testProjects();puts("PASS rename, fork, project settings, clone and separate registration review");

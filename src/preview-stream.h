@@ -40,7 +40,10 @@ static void previewRelease(void){
     preview.sent=preview.length=preview.offset=preview.used=preview.received=preview.expected=0;
 }
 #endif
+#include "device-wire.h"
 static void previewStop(void){
+    if(deviceBus.pressed)deviceTouch("end",deviceBus.px,deviceBus.py);
+    deviceClear();
 #ifndef T3DS_SIM
     previewRelease();
 #endif
@@ -289,7 +292,7 @@ static bool previewPump(void){
         if(!previewPng()){previewFail("Unsupported device screenshot");return false;}
         previewRelease();
         preview.ready=preview.dirty=true;
-        preview.next=osGetTime()+2000;
+        preview.next=osGetTime()+(preview.interactive?900:2000);
     }
     return true;
 }
@@ -299,11 +302,12 @@ static bool previewPump(void){
 static void previewStart(const char *owner,const char *id,const char *platform,bool interactive){
     previewStop();
     preview.host=current;preview.active=preview.dirty=true;preview.device=platform!=NULL;
-    preview.interactive=interactive&&!preview.device;
+    preview.interactive=interactive;
     if(!owner||!*owner||!id||!*id){previewFail("Missing preview ID");return;}
     if(platform&&strcmp(platform,"ios")&&strcmp(platform,"android")){
         previewFail("Unsupported device");return;
     }
+    if(platform&&interactive)deviceStart(owner,id,platform);
 #ifdef T3DS_SIM
     previewFixture();
 #else
@@ -327,6 +331,7 @@ static bool previewTick(void){
 #ifndef T3DS_SIM
     if(!preview.error&&!previewPump()&&!preview.error)previewFail("Preview connection failed");
     if(preview.error&&preview.conn)previewRelease();
+    if(preview.device&&preview.interactive&&!deviceBus.failed&&(preview.error||!devicePump()))deviceFailed();
 #endif
     bool dirty=preview.dirty;preview.dirty=false;return dirty;
 }
